@@ -12,6 +12,14 @@ The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [
 - Clean npm install, React Router type generation, TypeScript and focused Biome checks passed. An existing v1 account signed in and displayed its migrated document. An intentionally unreachable local database prevented the container entrypoint from starting the server. All 33 selected Playwright API v1 cases passed, covering access boundaries, templates, recipients, fields, sending, resending and completion email settings.
 - The local fixture used a test certificate and local email capture. The staging exercise below also tested S3 and SES. Confirm the production certificate, webhook receivers, data volume and restore procedure separately.
 
+## Changes since the live rehearsal
+
+ECS revision 18 has 173 migrations. The MM branch adds `20261218120000_add_ses_email_transport`, which extends the PostgreSQL enum with `SES`. The next staging deployment applies one migration. A production upgrade from 137 applies 37. Existing transport selections remain unchanged. Finish rolling out the new tasks before creating SES rows. Before reverting to revision 18, clear SES assignments and remove the new SES transports through the newer admin UI so older clients never read an unknown enum value.
+
+Local PostgreSQL accepted the migration on top of 173 and a repeat deploy found no work. All 11 admin email transport browser tests passed on rerun after a timeout selecting Resend. The SES test checks create, validation, edit and the decrypted settings. A loopback HTTP receiver checked the system and admin SESv2 requests using fake credentials. After deployment, test the new admin transport against the SES simulator before assigning it.
+
+[MM setup instructions](MM_DEV_README.md#mm-email-and-ai-settings) cover both SES and optional AI detection. The default deployment requires no Vertex secret. The local check intercepted the Vertex request with a fake key and verified the public feature flag. A live Google request and data handling review are still outstanding.
+
 ## Problems found
 
 | Observation | Action |
@@ -67,7 +75,7 @@ SELECT (SELECT count(*) FROM "DocumentMeta" WHERE password IS NOT NULL) AS docum
 
 1. Merging into `mm/staging` deploys staging. Merging into `mm/main` deploys production. Keep production separate. Pause inbound writes, integrations and job producers, drain work and prevent v1 tasks from serving requests during schema changes. Record final counts and a UTC recovery point. Create a fresh encrypted RDS snapshot and verify its source and available status. Refresh an older rehearsal snapshot if there were writes.
 2. Coordinate ECS scaling and autoscaling. Normal rolling deployment overlaps old and new tasks. Start one v2 task first and watch Prisma through completion before scaling out. Multiple simultaneous starts can contend for the migration lock. Check CloudWatch and ECS events, including any rollback. Stop if any migration fails.
-3. Require 173 finished migrations and zero unresolved failures. Compare these counts with the frozen baseline. The number of items immediately after conversion should equal the sum of documents and templates. DocumentData can include historical versions. Audit rows can grow when traffic resumes.
+3. Require 174 finished migrations for this branch and zero unresolved failures. Compare these counts with the frozen baseline. The number of items immediately after conversion should equal the sum of documents and templates. DocumentData can include historical versions. Audit rows can grow when traffic resumes.
 
 ```sql
 SELECT type, count(*) FROM "Envelope" GROUP BY type;
