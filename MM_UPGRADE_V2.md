@@ -1,6 +1,8 @@
 # Monetary Metals Documenso v2 cutover
 
-The rehearsal starts at `868423b9f` (v1.12.7 plus MM changes). Target [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
+**Staging is running v2.23.1 on ECS revision 18.** It was deployed directly while the branch awaits review. [See the live rehearsal results](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
+
+The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
 
 ## What the local rehearsal proved on 18 December 2026
 
@@ -8,7 +10,7 @@ The rehearsal starts at `868423b9f` (v1.12.7 plus MM changes). Target [v2.23.1](
 - Compared the v1 records to v2. All 10 documents and 4 templates matched by legacy ID, team, title, status and original file reference. All 14 PDF data pairs matched by checksum. All 14 recipient tokens, 2 fields and 2 direct template links retained their associations. The two ID counters started at 10 and 4.
 - The v1 seed has prefilled name fields. After checking the migration, changed one field on each of two synthetic pending documents to a signature field. Opened their existing recipient URLs in Chromium, checked the MM disclosure and signed both. Both reached COMPLETED and SIGNED. Poppler pdfsig confirmed a valid signature covering the whole first PDF. The local test issuer is untrusted. Mailpit captured two messages with the MM completion subject on the second run.
 - Clean npm install, React Router type generation, TypeScript and focused Biome checks passed. An existing v1 account signed in and displayed its migrated document. An intentionally unreachable local database prevented the container entrypoint from starting the server. All 33 selected Playwright API v1 cases passed, covering access boundaries, templates, recipients, fields, sending, resending and completion email settings.
-- This did not exercise a live SES send, real S3 documents, a production certificate, external webhook receivers, the production data volume or an RDS restore. Repeat those checks in an approved environment before production.
+- The local fixture used a test certificate and local email capture. The staging exercise below also tested S3 and SES. Confirm the production certificate, webhook receivers, data volume and restore procedure separately.
 
 ## Problems found
 
@@ -93,7 +95,7 @@ Restore the verified snapshot or point in time to a separate RDS instance in the
 
 ## Staging rehearsal on 18 December 2026
 
-The candidate image was built from signed commit `8010dcc04` while [PR #25](https://github.com/monetarymetals/documenso/pull/25) awaits review. A direct deployment creates temporary drift between the running staging service and the protected branch. **Do not run a deploy from the old branch over a v2 database.** Reviewers should check that the next SST deployment keeps the existing database, bucket, secrets and service settings. Check that it deploys this release or a compatible successor.
+The deployed image was built from signed commit `8010dcc04` while [PR #25](https://github.com/monetarymetals/documenso/pull/25) awaits review. This direct deployment created temporary drift between the running staging service and the protected branch. **Do not run a deploy from the old branch over a v2 database.** Reviewers should check that the next SST deployment keeps the existing database, bucket, secrets and service settings. Check that it deploys this release or a compatible successor.
 
 ### Preflight
 
@@ -102,14 +104,14 @@ The candidate image was built from signed commit `8010dcc04` while [PR #25](http
 - Read-only preflight found 137 finished migrations, zero unresolved failures, no shared file references, no orphaned audit records, no invalid field or recipient ownership, no case-insensitive user collisions and no non-null metadata passwords.
 - The staging environment explicitly enabled signup. Preserve the intended environment setting independently for production.
 - The Mac lacked room for an x86_64 Docker build. A temporary AWS CodeBuild project built the signed Git archive with the repository Dockerfile. The direct ECS path reuses the live environment, roles and network. It does not exercise the GitHub Actions runner or SST infrastructure update.
-- All 666 S3 references attached to v1 documents and templates passed HeadObject checks with positive lengths. The SES account reported sending enabled. No live mail was sent.
+- All 666 S3 references attached to v1 documents and templates passed HeadObject checks with positive lengths. The SES account reported sending enabled. No mail was sent during preflight.
 - AWS reported DELETE_COMPLETE for the temporary build stack. The temporary source archive was removed.
 
-### Certificate blocker
+### Certificate blocker found before cutover
 
 **The old green health check missed an expired signing certificate.** Two isolated v2 tasks ran without the normal migration command. The built application, wget, SES and S3 settings and v1 counts were correct. The staging PKCS#12 opened successfully but its validity ended on 28 August 2026 at 01:58:01 UTC. v1 accepted a populated environment variable. v2 parses the PKCS#12 and checks the validity window. A warning still returns HTTP 200.
 
-Before scheduling production, run the exact v2 image as a one-off task with the normal application command overridden. Use the existing production secret references and approved production access. Do not print, download or pass secrets on the command line. Run this JavaScript in that task to check the configured local certificate without external chain requests or schema changes. Require enough time left for the release and rollback window. Confirm the trust chain and signing policy independently. Use the production issuer's renewal process if needed. Never reuse the staging certificate.
+Before scheduling production, run the exact v2 image as a one-off task with the normal application command overridden. Use the existing production secret references and approved production access. Do not print, download or pass secrets on the command line. Run this JavaScript as an ES module in that task to check the configured local certificate without external chain requests or schema changes. Require enough time left for the release and rollback window. Confirm the trust chain and signing policy independently. Use the production issuer's renewal process if needed. Never reuse the staging certificate.
 
 ```js
 const { P12Signer } = await import('@libpdf/core')
@@ -125,3 +127,52 @@ if (!(Date.parse(cert.validFrom) <= Date.now() && Date.now() <= Date.parse(cert.
   process.exitCode = 1
 }
 ```
+
+### Certificate rotation and image checks
+
+- OpenSSL 3 rejected the old bundle with an unsupported RC2-40-CBC error. For a known legacy PKCS#12, use the legacy provider only while reading it. Do not enable legacy algorithms globally or use them for the replacement. The staging replacement used OpenSSL 3 defaults, a fresh RSA key, the existing staging passphrase and the repository's staging subject. No production certificate or existing signed PDF was changed.
+- The staging-only self-signed certificate for `sign.monetary-dev.com` is valid from 18 December 2026 at 17:52:45 UTC through **7 December 2028 at 17:52:45 UTC**. Monitor expiry separately from ECS health. Both the SST `SigningCertificate` value for stage `staging` and the ECS configuration were updated and compared in memory. Changing SST alone does not replace a running task.
+- Revision 17 contained the expired certificate. It was used only for isolated checks. The AWS CLI rejected piped task JSON on this machine. The ECS SDK registered the task in memory without writing secret-bearing JSON to disk. Revision 18 passed the isolated image, certificate and v1 database checks before it served any traffic.
+
+### Cutover observed in staging
+
+One Linux x86_64 Fargate task ran image `sha256:70463ee8914da17aaa01615a7e487f7b2ed9cb49157664076a4c6e618e7a0530`. The staging service reached steady state on revision 18 with zero failed tasks. The v1 fallback was revision 16, image `sha256:34389822e5e33244e7d4ba2edf89da62a69c183252f744fc29e415fad513b033`. Revision 16 also contains the expired certificate. A recovery task needs both the restored v1 database and a valid signing configuration.
+
+| UTC on 18 December | Observation |
+| --- | --- |
+| 17:55:07 | Requested zero staging tasks. The prior encrypted snapshot was available and the preflight counts matched. |
+| 17:55:15–17:55:16 | Confirmed zero running v1 tasks, then requested one revision 18 task. |
+| 17:55:25 | First public health sample returned HTTP 500. |
+| 17:55:51–17:56:30 | ECS pulled the image in about 39 seconds. |
+| 17:56:31–17:56:37 | Startup ran Prisma. The 36 migrations applied between 17:56:35 and 17:56:37. |
+| 17:56:41 | Public health returned HTTP 503. |
+| 17:56:45 | First successful public probe. Database and certificate reported ok, certificate status was available and sign-in returned HTTP 200. |
+
+Allow for scheduling, pulling the image and starting the app. The **98 seconds** from the scale-down request to the first healthy response include those steps. The first failed sample came 80 seconds before recovery. Neither figure is a production downtime guarantee. The snapshot preceded scale-down by about 33 minutes. Row counts matched, but counts cannot exclude same-row edits. In production, enforce a write freeze, verify the final recovery point and rehearse a restore before accepting that risk.
+
+### Data reconciliation before test traffic
+
+| Measure | v1 | v2 |
+| --- | ---: | ---: |
+| Finished migrations | 137 | 173 |
+| Unresolved migration failures | 0 | 0 |
+| Documents | 646 | 646 |
+| Templates | 21 | 21 |
+| File data rows, including historical versions | 5,189 | 5,189 |
+| Recipients | 1,046 | 1,046 |
+| Fields | 7,074 | 7,074 |
+| Audit entries | 9,918 | 9,918 |
+| Direct template links | 0 | 0 |
+| Users | 9 | 9 |
+| Linked S3 objects with positive length | 666 | 666 |
+
+All 667 envelopes had items and valid legacy ID formats. No field referenced another envelope's item. The S3 check used HeadObject, so it covers existence and nonzero length. Only the local fixture had checksums compared.
+
+### End-to-end results
+
+1. Created a synthetic account and personal team on the public staging site. The [SES mailbox simulator](https://docs.aws.amazon.com/ses/latest/dg/send-an-email-from-console.html) accepted the test addresses. The simulator has no inbox. Following the repo's signup test pattern, the staging task submitted only the new test account's confirmation token to the app verification endpoint. Password sign-in and session validation passed.
+2. Created a temporary one-hour API token. The v1 integration API created document 1724, returned a presigned S3 upload and accepted a signature field. The embedded page rendered the PDF, displayed the MM disclosure and accepted a typed signature. **Complete** went straight to the MM completion page. Waiting for a second **Sign** button timed out even though signing had succeeded. Check the API and audit trail before retrying. Reloading the link retained the correct completion copy. The standard link also showed completion.
+3. Created private template 39, uploaded a synthetic PDF and generated draft 1725 via the v1 generate-document endpoint. Added the signer and signature field, distributed by link with request and completion mail disabled and signed via the standard page. This path used the additional **Sign** confirmation.
+4. Both documents reached COMPLETED with SIGNED recipients, inserted fields and exactly one completion event each. Downloaded both via the authenticated API and S3. The original test text remained present. Poppler pdfsig verified a valid signature over each entire PDF. Certificate extraction confirmed the new validity dates and self-signed staging identity. The unknown issuer warning is expected for this test certificate. Verify the production trust chain separately.
+5. The first document recorded three email events and the second recorded zero. The signup and document completion email jobs completed without retries. The test exercised SES submission to the simulator. It did not inspect a real inbox, mail formatting, delivery to an external recipient, an external webhook receiver or the parent application's integration.
+6. A download request missing the Authorization header returned HTTP 400 because header validation ran first. The revoked API token returned HTTP 401. Neither returned a download URL. Confirmed zero API tokens for the test team and no failed background jobs since cutover at the final check. Ended the synthetic user's sessions and removed local test credentials. The isolated test account, private template and two completed documents remain in staging as rehearsal records. Exclude these additions when comparing the pre-test baseline.
