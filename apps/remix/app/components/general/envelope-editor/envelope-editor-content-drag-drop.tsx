@@ -22,7 +22,7 @@ import { DocumentStatus } from '@prisma/client';
 import { type LetterKey, useHotkeys } from '@tanstack/react-hotkeys';
 import type { LucideIcon } from 'lucide-react';
 import { HighlighterIcon, ImageIcon, ScanLineIcon, SquareIcon, TextIcon } from 'lucide-react';
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { match } from 'ts-pattern';
 import { buildContentMetaFromBox, drawBox, lineEndpoint } from './canvas/content-drawing';
@@ -105,7 +105,7 @@ export const EnvelopeEditorContentDragDrop = ({
   const [selectedContent, setSelectedContent] = useState<ContentDragDropItem | null>(null);
 
   // Lets the canvas get its selection out of the way of the placement click.
-  useEffect(() => {
+  useLayoutEffect(() => {
     setIsPlacingItem(selectedContent !== null);
 
     return () => {
@@ -134,7 +134,7 @@ export const EnvelopeEditorContentDragDrop = ({
     },
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!selectedContent || !selectedEnvelopeItemId || !canPlace) {
       return;
     }

@@ -339,6 +339,20 @@ test('Contents tool keys match their buttons, draw on the canvas and leave typin
   await page.keyboard.press('h');
   await page.mouse.up();
   await expect.poll(async () => (await groups()).filter((g) => g.contentType === 'shape')).toHaveLength(2);
+  const { scale } = await getPageSize(page);
+  const drawn = (await groups()).find((item) => item.contentType === 'shape' && item.rect.x * scale > 200);
+  expect(drawn?.rect.width).toBeCloseTo(195 / scale, 0);
+  expect(drawn?.rect.height).toBeCloseTo(65 / scale, 0);
+  await page.keyboard.press('Delete');
+  await expect.poll(count).toBe(2);
+  await page.keyboard.press('l');
+  await page.mouse.move(box.x + 195, box.y + 410);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 365, box.y + 410, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await groups()).find((item) => item.contentType === 'line')?.rect.width)
+    .toBeCloseTo(170 / scale, 0);
   await page.keyboard.press('Delete');
   await expect.poll(count).toBe(2);
   await page.keyboard.press('l');

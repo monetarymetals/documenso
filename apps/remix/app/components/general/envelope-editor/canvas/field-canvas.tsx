@@ -528,7 +528,7 @@ export const EditorCanvas = ({
             }}
             ref={container}
             role="application"
-            data-content-page={isContent && isPlacingItem ? canvas.pageNumber : undefined}
+            data-content-page={isContent ? canvas.pageNumber : undefined}
             aria-label={isContent ? t`Contents, page ${canvas.pageNumber}` : t`Form fields, page ${canvas.pageNumber}`}
             tabIndex={enabled ? 0 : -1}
             onMouseDownCapture={onMouseDown}
