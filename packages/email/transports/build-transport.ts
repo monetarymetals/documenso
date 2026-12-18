@@ -1,10 +1,10 @@
+import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import type { TEmailTransportConfig } from '@documenso/lib/server-only/email/email-transport-config';
 import { ResendTransport } from '@documenso/nodemailer-resend';
 import type { Transporter } from 'nodemailer';
 import { createTransport } from 'nodemailer';
 
 import { MailChannelsTransport } from './mailchannels';
-import { createSesTransport } from './ses';
 
 export const buildTransport = (config: TEmailTransportConfig): Transporter => {
   switch (config.type) {
@@ -24,7 +24,9 @@ export const buildTransport = (config: TEmailTransportConfig): Transporter => {
       );
 
     case 'SES':
-      return createSesTransport(config.region);
+      return createTransport({
+        SES: { sesClient: new SESv2Client({ region: config.region }), SendEmailCommand },
+      });
 
     case 'SMTP_API':
       return createTransport({

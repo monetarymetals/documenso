@@ -18,6 +18,8 @@ ECS revision 18 has 173 migrations. The MM branch adds `20261218120000_add_ses_e
 
 Local PostgreSQL accepted the migration on top of 173 and a repeat deploy found no work. All 11 admin email transport browser tests passed on rerun after a timeout selecting Resend. The SES test checks create, validation, edit and the decrypted settings. A loopback HTTP receiver checked the system and admin SESv2 requests using fake credentials. After deployment, test the new admin transport against the SES simulator before assigning it.
 
+Staging revision 18 and production revision 14 both configured a task role and SES in `us-west-2` with no static SES keys in their task definitions. The MM update removes the system mailer's credential override. It leaves Documenso's separate domain verification feature intact. Keep the default From address and name in the deployment settings. Verify a system email as well as an admin transport test after rollout.
+
 [MM setup instructions](MM_DEV_README.md#mm-email-and-ai-settings) cover both SES and optional AI detection. The default deployment requires no Vertex secret. The local check intercepted the Vertex request with a fake key and verified the public feature flag. A live Google request and data handling review are still outstanding.
 
 ## Problems found

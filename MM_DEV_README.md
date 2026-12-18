@@ -33,9 +33,11 @@ The default username and password for the admin user is `admin@documenso.com` an
 
 ### Amazon SES
 
-The system mailer still uses `NEXT_PRIVATE_SMTP_TRANSPORT=ses` and `NEXT_PRIVATE_SES_REGION`. MM uses the ECS task role. The optional system-only credential pair remains supported.
+Both the system mailer and admin SES transports use the AWS SDK credential chain, which picks up the ECS task role on MM. Keep `NEXT_PRIVATE_SMTP_TRANSPORT=ses`, `NEXT_PRIVATE_SES_REGION`, `NEXT_PRIVATE_SMTP_FROM_NAME` and `NEXT_PRIVATE_SMTP_FROM_ADDRESS` configured for system mail such as signup and password resets. SST uses the From domain to scope the role's SES permissions.
 
-For a separate sender, go to **Admin → Email Transports → Add transport** and select **Amazon SES**. Enter the name, From name, From address and AWS region. The transport uses the AWS SDK credential chain on the server. Its saved configuration contains only the type and region. The MM task role allows the deployment's sender domain in its AWS region (currently `us-west-2` for staging). Changing the region in the form does not grant permission or verify an identity.
+The enterprise domain verification feature uses `NEXT_PRIVATE_SES_ACCESS_KEY_ID` and `NEXT_PRIVATE_SES_SECRET_ACCESS_KEY`. MM mail delivery ignores these keys. Leave them unset for sending.
+
+For a separate sender, go to **Admin → Email Transports → Add transport** and select **Amazon SES**. Enter the name, From name, From address and AWS region. Its saved configuration contains only the type and region. The MM task role allows the deployment's sender domain in its AWS region (currently `us-west-2` for staging). Changing the region in the form does not grant permission or verify an identity.
 
 Use **Send test** with `success@simulator.amazonses.com` before assigning the transport to an organisation or subscription claim. Check for SES acceptance. Clearing the claim restores the system mailer. Custom-domain senders continue to use the system mailer.
 

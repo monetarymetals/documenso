@@ -3,8 +3,8 @@ import { ResendTransport } from '@documenso/nodemailer-resend';
 import type { Transporter } from 'nodemailer';
 import { createTransport } from 'nodemailer';
 
+import { buildTransport } from './transports/build-transport';
 import { MailChannelsTransport } from './transports/mailchannels';
-import { createSesTransport } from './transports/ses';
 
 /**
  * Creates a Nodemailer transport object for sending emails.
@@ -76,13 +76,7 @@ const getTransport = (): Transporter => {
   }
 
   if (transport === 'ses') {
-    const accessKeyId = env('NEXT_PRIVATE_SES_ACCESS_KEY_ID');
-    const secretAccessKey = env('NEXT_PRIVATE_SES_SECRET_ACCESS_KEY');
-
-    return createSesTransport(
-      env('NEXT_PRIVATE_SES_REGION') || 'us-east-1',
-      accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
-    );
+    return buildTransport({ type: 'SES', region: env('NEXT_PRIVATE_SES_REGION') || 'us-east-1' });
   }
 
   if (transport === 'smtp-api') {
