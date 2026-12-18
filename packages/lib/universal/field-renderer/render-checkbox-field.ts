@@ -3,6 +3,7 @@ import { match } from 'ts-pattern';
 import { DEFAULT_STANDARD_FONT_SIZE } from '../../constants/pdf';
 import type { TCheckboxFieldMeta } from '../../types/field-meta';
 import { parseCheckboxCustomText } from '../../utils/fields';
+import { KONVA_TRANSPARENT_FILL } from '../konva/constants';
 import { arrangeOptions } from './arrange-options';
 import {
   createFieldHoverInteraction,
@@ -167,7 +168,7 @@ export const renderCheckboxFieldElement = (field: FieldToRender, options: Render
       stroke: '#374151',
       strokeWidth: 1.5,
       cornerRadius: 2,
-      fill: 'white',
+      fill: mode === 'export' ? 'white' : KONVA_TRANSPARENT_FILL,
     });
 
     const checkboxScale = itemSize / 16;

@@ -2,6 +2,7 @@ import Konva from 'konva';
 import { match } from 'ts-pattern';
 import { DEFAULT_STANDARD_FONT_SIZE } from '../../constants/pdf';
 import type { TRadioFieldMeta } from '../../types/field-meta';
+import { KONVA_TRANSPARENT_FILL } from '../konva/constants';
 import { arrangeOptions } from './arrange-options';
 import {
   createFieldHoverInteraction,
@@ -155,7 +156,7 @@ export const renderRadioFieldElement = (field: FieldToRender, options: RenderFie
       radius: calculateRadioSize(fontSize) / 2,
       stroke: '#374151',
       strokeWidth: 1.5,
-      fill: 'white',
+      fill: mode === 'export' ? 'white' : KONVA_TRANSPARENT_FILL,
     });
 
     // Dot which represents the selected state. Konva only fires a click when press and release hit

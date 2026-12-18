@@ -8,7 +8,12 @@ import {
   placeFieldOnCanvas,
 } from '../fixtures/envelope-editor';
 import { expectFieldsInDatabase, openSigningPage } from '../fixtures/envelope-signing';
-import { clickKonvaFieldOption, getKonvaElementCountForPage, getKonvaNodeClientRectForPage } from '../fixtures/konva';
+import {
+  clickKonvaFieldOption,
+  getKonvaElementCountForPage,
+  getKonvaFieldBackground,
+  getKonvaNodeClientRectForPage,
+} from '../fixtures/konva';
 
 for (const type of ['Checkbox', 'Radio'] as const) {
   test(`${type} options stay aligned through freeform placement, reload and signing`, async ({ page }) => {
@@ -86,15 +91,21 @@ for (const type of ['Checkbox', 'Radio'] as const) {
           }
           const context = element.getContext('2d');
           const area = element.getBoundingClientRect();
-          const pixel = context?.getImageData(
-            (point.x * element.width) / area.width,
+          if (!context) {
+            throw new Error('Missing field canvas context');
+          }
+          const scale = element.width / area.width;
+          const radius = Math.ceil(point.width * scale * 0.5);
+          const { data } = context.getImageData(
+            point.x * scale - radius - 2,
             (point.y * element.height) / area.height,
-            1,
+            radius + 3,
             1,
           );
-          return pixel?.data[3] === 255;
+          const outline = data.some((value, index) => index % 4 === 3 && value > 128);
+          return outline && data[data.length - 1] < 128;
         },
-        { x, y },
+        { x, y, width: second.width },
       );
     const center = { x: x - origin.x, y: y - origin.y };
     await page.mouse.move(x + 55, y + 65, { steps: 5 });
@@ -123,6 +134,7 @@ for (const type of ['Checkbox', 'Radio'] as const) {
     await prisma.envelope.update({ where: { id: envelopeId }, data: { status: 'PENDING' } });
     const signing = await openSigningPage(page, `/sign/${recipient.token}`);
     await expect.poll(() => getKonvaElementCountForPage(page, 1, '.field-option')).toBe(2);
+    expect((await getKonvaFieldBackground(page, 1, field.id))?.fill).toBe('rgba(0, 0, 0, 0)');
     const signedBox = await signing.boundingBox();
     if (!signedBox) {
       throw new Error('Missing signing page');

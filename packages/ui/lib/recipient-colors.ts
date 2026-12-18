@@ -16,8 +16,6 @@ export type RecipientColorStyles = {
   comboBoxItem: string;
 };
 
-export const DEFAULT_RECT_BACKGROUND = 'rgba(255, 255, 255, 0.95)';
-
 // !: values of the declared variable to do all the background, border and shadow styles.
 const RECIPIENT_COLOR_STYLES: Record<TRecipientColor, () => RecipientColorStyles> = {
   readOnly: (): RecipientColorStyles => ({
@@ -52,7 +50,7 @@ const generateStyles = (recipientColor: TRecipientColor): RecipientColorStyles =
   return {
     base: `${ring}-${name} ${hover}:${bg}-${name}/30`,
     baseRing: color.toRgbString(),
-    baseRingHover: color.alpha(0.3).toRgbString(),
+    baseRingHover: color.alpha(0.12).toRgbString(),
     baseTextHover: color.toRgbString(),
     fieldButton: `${hover}:${border}-${name} ${hover}:${bg}-${name}/30`,
     fieldButtonText: `${groupHover}:${text}-${name}`,

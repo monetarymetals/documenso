@@ -1,6 +1,7 @@
-import { DEFAULT_RECT_BACKGROUND, getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
+import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import Konva from 'konva';
 
+import { KONVA_TRANSPARENT_FILL } from '../konva/constants';
 import { resolvePrimaryColor } from './field-canvas-style';
 import type { FieldToRender, RenderFieldElementOptions } from './field-renderer';
 import { calculateFieldPosition } from './field-renderer';
@@ -76,7 +77,7 @@ export const upsertFieldRect = (field: FieldToRender, options: RenderFieldElemen
   fieldRect.setAttrs({
     width: fieldWidth,
     height: fieldHeight,
-    fill: fieldCanvasStyle?.backgroundColor ?? DEFAULT_RECT_BACKGROUND,
+    fill: fieldCanvasStyle?.backgroundColor ?? KONVA_TRANSPARENT_FILL,
     stroke: fieldCanvasStyle?.borderColor ?? (color ? getRecipientColorStyles(color).baseRing : '#e5e7eb'),
     strokeWidth: fieldCanvasStyle?.borderWidth ?? 2,
     cornerRadius: fieldCanvasStyle?.borderRadius ?? 2,
@@ -91,15 +92,6 @@ export const createSpinner = ({ fieldWidth, fieldHeight }: { fieldWidth: number;
   const loadingGroup = new Konva.Group({
     name: FIELD_SPINNER_NAME,
     listening: false,
-  });
-
-  const rect = new Konva.Rect({
-    x: 4,
-    y: 4,
-    width: fieldWidth - 8,
-    height: fieldHeight - 8,
-    fill: 'white',
-    opacity: 0.8,
   });
 
   const maxSpinnerSize = 10;
@@ -117,10 +109,6 @@ export const createSpinner = ({ fieldWidth, fieldHeight }: { fieldWidth: number;
     lineCap: 'round',
   });
 
-  rect.moveToTop();
-  spinner.moveToTop();
-
-  loadingGroup.add(rect);
   loadingGroup.add(spinner);
 
   const anim = new Konva.Animation((frame) => {
@@ -293,13 +281,13 @@ export const createFieldHoverInteraction = ({ options, fieldGroup, fieldRect }: 
 
   const setIsHovered = (isHovered: boolean) => {
     fieldGroup.setAttr(FIELD_IS_HOVERED_ATTR, isHovered);
-    tweenFieldRectFill(fieldRect, isHovered ? hoverColor : DEFAULT_RECT_BACKGROUND);
+    tweenFieldRectFill(fieldRect, isHovered ? hoverColor : KONVA_TRANSPARENT_FILL);
   };
 
   fieldGroup.on(`mouseenter.${FIELD_HOVER_EVENT_NAME}`, () => setIsHovered(true));
   fieldGroup.on(`mouseleave.${FIELD_HOVER_EVENT_NAME}`, () => setIsHovered(false));
   fieldGroup.on(`transformstart.${FIELD_HOVER_EVENT_NAME}`, () => tweenFieldRectFill(fieldRect, hoverColor));
-  fieldGroup.on(`transformend.${FIELD_HOVER_EVENT_NAME}`, () => tweenFieldRectFill(fieldRect, DEFAULT_RECT_BACKGROUND));
+  fieldGroup.on(`transformend.${FIELD_HOVER_EVENT_NAME}`, () => tweenFieldRectFill(fieldRect, KONVA_TRANSPARENT_FILL));
 
   const stage = fieldGroup.getStage();
 
@@ -345,14 +333,6 @@ const isPointerOverNode = (stage: Konva.Stage, node: Konva.Node): boolean => {
   );
 };
 
-/**
- * Fades a field's fill to the given colour.
- *
- * Konva would interpolate the colour and its alpha separately. The fill fades between a
- * nearly opaque white and a translucent recipient colour, so the field would look darkest
- * part way through and then lighten. Mixing the premultiplied colours instead keeps the
- * visible colour moving in one direction, whatever is behind the field.
- */
 const tweenFieldRectFill = (fieldRect: Konva.Rect, fill: string) => {
   if (!fieldRect.getLayer()) {
     return;
