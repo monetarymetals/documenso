@@ -1,8 +1,28 @@
 # Monetary Metals Documenso v2 cutover
 
-**Staging is running v2.23.1 on ECS revision 20 with AI off.** It was deployed directly while the branch awaits review. See the [latest validation](#template-email-sender-on-staging) and [original v1 upgrade](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
+**Staging is running v2.23.1 on ECS revision 22 with AI off.** It was deployed directly while the branch awaits review. See the [latest validation](#field-rules-and-contents-on-staging) and [original v1 upgrade](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
 
 The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
+
+## Field rules and Contents on staging
+
+### Revision 21 checks on 18 December 2026
+
+- Deployed signed application commit `0bfdcf74f` directly to staging with digest `sha256:31c8a1ed6d5e3afe825507b44bca160506cd320a6267412e78b293a66afe4040`. The ECS task configuration matched revision 20 apart from the image and AWS revision metadata. The temporary build stack and source archive were removed.
+- Verified encrypted RDS snapshot `documenso-staging-before-canvas-20261218` at 100% with snapshot time 23:14:14 UTC. This is a v2 recovery point. The isolated task verified the certificate, SES and S3 settings, disabled AI, 174 completed migrations and zero unresolved failures. No migrations were pending.
+- Requested deployment at 23:23:52 UTC. Public health returned HTTP 503 on probes started at 23:25:07, 23:25:10 and 23:25:13 UTC. The previous and next successful samples started at 23:25:04 and 23:25:16. The precise duration is unknown. Both ECS polling checks bracketing the failures were green. For production, allow for a brief interruption and probe the public route every few seconds. Inspect the audit trail before retrying a write.
+- Local tests passed for conditional signing from a document and a direct template. One field Shift-selection assertion after paste timed out in the 21-test run and passed on all three isolated reruns.
+
+### Revision 22 checks on 18 December 2026
+
+- On revision 21, the first drag after a Contents shortcut sometimes placed a default-length line before the canvas was ready. Reproduced once in four rapid draws. Signed commit `bdff72aff` activates drawing as soon as the tool is selected. Four local reruns verified the first line and rectangle dimensions.
+- Started the rollout of `sha256:6fcef5d87e60fe92a62fdc8d3727a34459abf8b623a00767ba0220b655f6fce0` at 23:38:28 UTC. Only the image changed. The same encrypted snapshot was available. Certificate, SES, S3 and AI checks passed again with all 174 migrations complete. Removed the temporary build resources and source archive.
+- Of 76 public health probes, one returned HTTP 503 at 23:39:56 UTC. The probes at 23:39:53 and 23:39:59 succeeded. ECS reached steady state at 23:42:20 UTC with one healthy task and no failures. Health, certificate status and sign-in returned HTTP 200.
+- Verified Shift-selection after paste, square drawing, Delete and Undo on revision 21. Reopened the same unsent synthetic draft on revision 22. The visibility rule and both shapes persisted. The five tool keys matched their labels. Eight immediate Shift-line draws produced the expected length. Deleted the trial lines and verified the original shape count after reload.
+
+### Production compatibility
+
+No database migration is required for rule and layout metadata. Older readers may ignore rules, show hidden answers or misplace freeform marks. Keep authoring, signing and PDF processing on matching versions. Before enabling new templates, verify the active revision, preview both branches, sign a disposable document and inspect the sealed PDF. For rollback, pause sends, signing and PDF processing for affected envelopes until a compatible version is serving them. The pre-deployment snapshot predates subsequent edits and is not a routine application rollback.
 
 ## What the local rehearsal proved on 18 December 2026
 
