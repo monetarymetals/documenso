@@ -3,6 +3,7 @@ import type { TLocalField } from '@documenso/lib/client-only/hooks/use-editor-fi
 import type { EnvelopeEditorTab } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
+import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
 import { canFieldTypeBeGrouped } from '@documenso/lib/constants/field-groups';
 import { PDF_VIEWER_ERROR_MESSAGES } from '@documenso/lib/constants/pdf-viewer-i18n';
 import type { NormalizedFieldWithContext } from '@documenso/lib/server-only/ai/envelope/detect-fields/types';
@@ -502,7 +503,7 @@ export const EnvelopeEditorFieldsPage = () => {
                       selectedEnvelopeItemId={currentEnvelopeItem?.id ?? null}
                     />
 
-                    {editorConfig.fields?.allowAIDetection && (
+                    {IS_AI_FEATURES_CONFIGURED() && editorConfig.fields?.allowAIDetection && (
                       <>
                         <Button
                           type="button"

@@ -152,6 +152,7 @@ declare namespace NodeJS {
     /**
      * Google Vertex AI environment variables
      */
+    NEXT_PRIVATE_AI_FEATURES_ENABLED?: string;
     GOOGLE_VERTEX_PROJECT_ID?: string;
     GOOGLE_VERTEX_LOCATION?: string;
     GOOGLE_VERTEX_API_KEY?: string;

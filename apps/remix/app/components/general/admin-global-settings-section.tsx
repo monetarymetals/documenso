@@ -1,3 +1,4 @@
+import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
 import { DOCUMENT_VISIBILITY } from '@documenso/lib/constants/document-visibility';
 import { type TDocumentEmailSettings, ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
 import type { MessageDescriptor } from '@lingui/core';
@@ -191,9 +192,11 @@ export const AdminGlobalSettingsSection = ({
         </DetailsCard>
       )}
 
-      <DetailsCard label={<Trans>AI features</Trans>}>
-        <DetailsValue>{booleanValue(settings.aiFeaturesEnabled, inheritedSettings?.aiFeaturesEnabled)}</DetailsValue>
-      </DetailsCard>
+      {IS_AI_FEATURES_CONFIGURED() && (
+        <DetailsCard label={<Trans>AI features</Trans>}>
+          <DetailsValue>{booleanValue(settings.aiFeaturesEnabled, inheritedSettings?.aiFeaturesEnabled)}</DetailsValue>
+        </DetailsCard>
+      )}
     </div>
   );
 };

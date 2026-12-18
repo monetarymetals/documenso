@@ -50,6 +50,7 @@ jobs:
         run: npm run sst:deploy -- --stage ${{ vars.STAGE }}
         env:
           AWS_REGION: ${{ vars.AWS_REGION }}
+          NEXT_PRIVATE_AI_FEATURES_ENABLED: ${{ vars.NEXT_PRIVATE_AI_FEATURES_ENABLED }}
           GOOGLE_VERTEX_PROJECT_ID: ${{ vars.GOOGLE_VERTEX_PROJECT_ID }}
           NEXT_PRIVATE_SMTP_FROM_ADDRESS: ${{ vars.NEXT_PRIVATE_SMTP_FROM_ADDRESS }}
           NEXT_PRIVATE_SMTP_TRANSPORT: ${{ vars.NEXT_PRIVATE_SMTP_TRANSPORT }}

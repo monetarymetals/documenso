@@ -1,3 +1,4 @@
+import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
 import { ORGANISATION_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/organisations';
 import { TEAM_MEMBER_ROLE_PERMISSIONS_MAP } from '@documenso/lib/constants/teams';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
@@ -187,7 +188,7 @@ export const updateTeamSettingsRoute = authenticatedProcedure
             defaultRecipients: defaultRecipients === null ? Prisma.DbNull : defaultRecipients,
 
             // AI features settings.
-            aiFeaturesEnabled,
+            aiFeaturesEnabled: IS_AI_FEATURES_CONFIGURED() ? aiFeaturesEnabled : undefined,
           },
         },
       },

@@ -113,7 +113,8 @@ export default $config({
       environment.NEXT_PUBLIC_POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
     }
 
-    if (process.env.GOOGLE_VERTEX_PROJECT_ID) {
+    if (process.env.NEXT_PRIVATE_AI_FEATURES_ENABLED === 'true' && process.env.GOOGLE_VERTEX_PROJECT_ID?.trim()) {
+      environment.NEXT_PRIVATE_AI_FEATURES_ENABLED = 'true';
       environment.GOOGLE_VERTEX_PROJECT_ID = process.env.GOOGLE_VERTEX_PROJECT_ID;
       environment.GOOGLE_VERTEX_API_KEY = new sst.Secret('GoogleVertexApiKey').value;
     }

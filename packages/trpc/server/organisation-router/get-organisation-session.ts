@@ -1,3 +1,4 @@
+import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
 import { getHighestOrganisationRoleInGroup } from '@documenso/lib/utils/organisations';
 import { buildTeamWhereQuery, extractDerivedTeamSettings, getHighestTeamRoleInGroup } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
@@ -81,7 +82,7 @@ export const getOrganisationSession = async ({
           ...team,
           currentTeamRole: getHighestTeamRoleInGroup(team.teamGroups),
           preferences: {
-            aiFeaturesEnabled: derivedSettings.aiFeaturesEnabled,
+            aiFeaturesEnabled: IS_AI_FEATURES_CONFIGURED() && derivedSettings.aiFeaturesEnabled,
           },
         };
       }),
