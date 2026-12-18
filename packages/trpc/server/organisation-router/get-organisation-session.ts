@@ -1,4 +1,5 @@
 import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
+import { formatDefaultEmailSender } from '@documenso/lib/constants/email';
 import { getHighestOrganisationRoleInGroup } from '@documenso/lib/utils/organisations';
 import { buildTeamWhereQuery, extractDerivedTeamSettings, getHighestTeamRoleInGroup } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
@@ -30,7 +31,16 @@ export const getOrganisationSession = async ({
       },
     },
     include: {
-      organisationClaim: true,
+      organisationClaim: {
+        include: {
+          emailTransport: {
+            select: {
+              fromName: true,
+              fromAddress: true,
+            },
+          },
+        },
+      },
       organisationGlobalSettings: true,
       subscription: true,
       groups: {
@@ -75,6 +85,7 @@ export const getOrganisationSession = async ({
 
     return {
       ...organisation,
+      defaultEmailSender: formatDefaultEmailSender(organisation.organisationClaim.emailTransport),
       teams: organisation.teams.map((team) => {
         const derivedSettings = extractDerivedTeamSettings(organisationGlobalSettings, team.teamGlobalSettings);
 

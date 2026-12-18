@@ -8,6 +8,13 @@ export const DOCUMENSO_INTERNAL_EMAIL = {
   address: FROM_ADDRESS,
 };
 
+export const formatDefaultEmailSender = (transport: { fromName: string; fromAddress: string } | null) => {
+  const name = transport?.fromName ?? FROM_NAME;
+  const address = transport?.fromAddress ?? FROM_ADDRESS;
+
+  return `${name} <${address}>`;
+};
+
 export const EMAIL_VERIFICATION_STATE = {
   NOT_FOUND: 'NOT_FOUND',
   VERIFIED: 'VERIFIED',

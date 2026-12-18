@@ -236,7 +236,10 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
     },
     {
       ...DO_NOT_INVALIDATE_QUERY_ON_MUTATION,
-      enabled: Boolean(organisationEmails !== undefined && organisation.id),
+      enabled:
+        organisationEmails === undefined &&
+        Boolean(organisation.id) &&
+        organisation.organisationClaim.flags.emailDomains === true,
     },
   );
 
@@ -783,7 +786,7 @@ export const EnvelopeEditorSettingsDialog = ({ trigger, ...props }: EnvelopeEdit
                                       </SelectItem>
                                     ))}
 
-                                    <SelectItem value={'-1'}>Documenso</SelectItem>
+                                    <SelectItem value="-1">{organisation.defaultEmailSender}</SelectItem>
                                   </SelectContent>
                                 </Select>
                               </FormControl>

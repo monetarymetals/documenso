@@ -6,6 +6,7 @@ import TeamSchema from '@documenso/prisma/generated/zod/modelSchema/TeamSchema';
 import { z } from 'zod';
 
 export const ZGetOrganisationSessionResponseSchema = ZOrganisationSchema.extend({
+  defaultEmailSender: z.string(),
   teams: z.array(
     TeamSchema.pick({
       id: true,

@@ -1,6 +1,5 @@
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { useSession } from '@documenso/lib/client-only/providers/session';
-import { FROM_ADDRESS } from '@documenso/lib/constants/email';
 import { DEFAULT_DOCUMENT_EMAIL_SETTINGS, ZDocumentEmailSettingsSchema } from '@documenso/lib/types/document-email';
 import { zEmail } from '@documenso/lib/utils/zod';
 import { trpc } from '@documenso/trpc/react';
@@ -117,7 +116,7 @@ export const EmailPreferencesForm = ({ settings, onFormSubmit, canInherit }: Ema
                         ))}
 
                         <SelectItem value={'-1'}>
-                          {canInherit ? <Trans>Inherit from organisation</Trans> : FROM_ADDRESS}
+                          {canInherit ? <Trans>Inherit from organisation</Trans> : organisation.defaultEmailSender}
                         </SelectItem>
                       </SelectContent>
                     </Select>

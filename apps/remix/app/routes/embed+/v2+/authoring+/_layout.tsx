@@ -2,12 +2,14 @@ import { PAID_PLAN_LIMITS } from '@documenso/ee/server-only/limits/constants';
 import { LimitsProvider } from '@documenso/ee/server-only/limits/provider/client';
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { OrganisationProvider } from '@documenso/lib/client-only/providers/organisation';
+import { formatDefaultEmailSender } from '@documenso/lib/constants/email';
 import { APP_I18N_OPTIONS } from '@documenso/lib/constants/i18n';
 import { verifyEmbeddingPresignToken } from '@documenso/lib/server-only/embedding-presign/verify-embedding-presign-token';
 import { getOrganisationClaimByTeamId } from '@documenso/lib/server-only/organisation/get-organisation-claims';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
 import { ZBaseEmbedDataSchema } from '@documenso/lib/types/embed-base-schemas';
 import { dynamicActivate } from '@documenso/lib/utils/i18n';
+import { prisma } from '@documenso/prisma';
 import { TrpcProvider } from '@documenso/trpc/react';
 import type { OrganisationSession } from '@documenso/trpc/server/organisation-router/get-organisation-session.types';
 import { Spinner } from '@documenso/ui/primitives/spinner';
@@ -48,7 +50,20 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
     teamId: result.teamId,
   });
 
+  const transport = organisationClaim.emailTransportId
+    ? await prisma.emailTransport.findUnique({
+        where: {
+          id: organisationClaim.emailTransportId,
+        },
+        select: {
+          fromName: true,
+          fromAddress: true,
+        },
+      })
+    : null;
+
   return {
+    defaultEmailSender: formatDefaultEmailSender(transport),
     token,
     userId: result.userId,
     teamId: result.teamId,
@@ -60,7 +75,7 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 };
 
 export default function AuthoringLayout() {
-  const { token, teamId, organisationClaim, preferences } = useLoaderData<typeof loader>();
+  const { token, teamId, organisationClaim, defaultEmailSender, preferences } = useLoaderData<typeof loader>();
 
   const [hasFinishedInit, setHasFinishedInit] = useState(false);
 
@@ -134,6 +149,7 @@ export default function AuthoringLayout() {
     customerId: null,
     ownerUserId: -1,
     organisationClaim,
+    defaultEmailSender,
     teams: [team],
     subscription: null,
     currentOrganisationRole: OrganisationMemberRole.MEMBER,

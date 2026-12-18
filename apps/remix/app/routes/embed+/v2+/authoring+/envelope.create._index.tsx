@@ -62,6 +62,9 @@ export const loader = async ({ request }: Route.LoaderArgs) => {
 
   const organisationEmails = await prisma.organisationEmail.findMany({
     where: {
+      emailDomain: {
+        status: 'ACTIVE',
+      },
       organisation: {
         members: {
           some: {

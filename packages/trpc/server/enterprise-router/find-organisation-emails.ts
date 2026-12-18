@@ -61,6 +61,9 @@ export const findOrganisationEmails = async ({
   const whereClause: Prisma.OrganisationEmailWhereInput = {
     organisationId: organisation.id,
     emailDomainId,
+    emailDomain: {
+      status: 'ACTIVE',
+    },
   };
 
   if (query) {
