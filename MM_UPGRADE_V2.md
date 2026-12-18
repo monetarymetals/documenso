@@ -1,6 +1,6 @@
 # Monetary Metals Documenso v2 cutover
 
-**Staging is running v2.23.1 on ECS revision 18.** It was deployed directly while the branch awaits review. [See the live rehearsal results](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
+**Staging is running v2.23.1 on ECS revision 19 with AI off.** It was deployed directly while the branch awaits review. See the [latest validation](#staging-redeploy-with-ai-off) and [original v1 upgrade](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
 
 The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
 
@@ -12,15 +12,32 @@ The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [
 - Clean npm install, React Router type generation, TypeScript and focused Biome checks passed. An existing v1 account signed in and displayed its migrated document. An intentionally unreachable local database prevented the container entrypoint from starting the server. All 33 selected Playwright API v1 cases passed, covering access boundaries, templates, recipients, fields, sending, resending and completion email settings.
 - The local fixture used a test certificate and local email capture. The staging exercise below also tested S3 and SES. Confirm the production certificate, webhook receivers, data volume and restore procedure separately.
 
-## Changes since the live rehearsal
+## MM release changes
 
-ECS revision 18 has 173 migrations. The MM branch adds `20261218120000_add_ses_email_transport`, which extends the PostgreSQL enum with `SES`. The next staging deployment applies one migration. A production upgrade from 137 applies 37. Existing transport selections remain unchanged. Finish rolling out the new tasks before creating SES rows. Before reverting to revision 18, clear SES assignments and remove the new SES transports through the newer admin UI so older clients never read an unknown enum value.
+ECS revision 18 started with 173 migrations. The MM branch adds `20261218120000_add_ses_email_transport`, which extends the PostgreSQL enum with `SES`. Revision 19 applied this migration on staging. A production upgrade from 137 applies 37. Existing transport selections remain unchanged. Finish rolling out the new tasks before creating SES rows. Before reverting to revision 18, clear SES assignments and remove the new SES transports through the newer admin UI so older clients never read an unknown enum value.
 
-Local PostgreSQL accepted the migration on top of 173 and a repeat deploy found no work. All 11 admin email transport browser tests passed on rerun after a timeout selecting Resend. The SES test checks create, validation, edit and the decrypted settings. A loopback HTTP receiver checked the system and admin SESv2 requests using fake credentials. After deployment, test the new admin transport against the SES simulator before assigning it.
+Local PostgreSQL accepted the migration on top of 173 and a repeat deploy found no work. All 11 admin email transport browser tests passed on rerun after a timeout selecting Resend. The SES test checks create, validation, edit and the decrypted settings. A loopback HTTP receiver checked the system and admin SESv2 requests using fake credentials. The staging system mailer check is recorded below.
 
 Staging revision 18 and production revision 14 both configured a task role and SES in `us-west-2` with no static SES keys in their task definitions. The MM update removes the system mailer's credential override. It leaves Documenso's separate domain verification feature intact. Keep the default From address and name in the deployment settings. Verify a system email as well as an admin transport test after rollout.
 
-[MM setup instructions](MM_DEV_README.md#mm-email-and-ai-settings) cover both SES and optional AI detection. The default deployment requires no Vertex secret. The local check intercepted the Vertex request with a fake key and verified the public feature flag. A live Google request and data handling review are still outstanding.
+[MM setup instructions](MM_DEV_README.md#mm-email-and-ai-settings) cover both SES and optional AI detection. AI requires an explicit opt-in as well as the project ID and key. Review data handling and test access with a synthetic document before enabling it for business use.
+
+## Staging redeploy with AI off
+
+On 18 December 2026, MM deployed signed application commit `61d76e3f2` directly to staging as ECS revision 19. The image digest is `sha256:4a32447098c55d5056f961c0911dd30a796f6079ee2fd461e1f17bd1f4ee03cb`. Later test and documentation changes do not change the application. The temporary CodeBuild stack and source object were removed. The GitHub Actions and SST deployment path still needs review.
+
+### Rollout
+
+- Verified encrypted RDS snapshot `documenso-staging-before-ai-opt-in-20261218` was available at 100% with snapshot time 18:33:46 UTC. This snapshot contains the v2 schema at migration 173. Use the earlier pre-v2 recovery point for the original v1 data. The test account and document below were created after this newer snapshot.
+- A one-off task checked the signing certificate, SES, S3, AI settings and pending migrations without starting the app. Only `20261218120000_add_ses_email_transport` was pending. The running service applied it successfully. The database now has 174 finished migrations, zero unresolved failures and the SES enum value. Counts before and after were identical at 673 envelopes, 673 items, 1,053 recipients, 7,096 fields and zero admin transports.
+- Requested a rolling update at 18:44:36 UTC. The new task started at 18:46:24 UTC. ECS reported completion by 18:48:29 UTC, with one healthy task and no failed tasks. **One public health sample returned Service Unavailable** between healthy samples at 18:47:03 and 18:47:54 UTC. The exact outage duration is unknown. Monitor the public endpoint through task replacement and retry safe reads. Check document and audit state before replaying writes. Allow for a service interruption in production even on a rolling update.
+
+### AI and signing checks
+
+- Revision 18 reported the public flag as false but still displayed recipient and field detection controls. Opening the same synthetic draft with `?ai=true` on revision 19 showed no prompt, sparkle control, field detection button or AI preference. The browser made zero detection requests. Both direct API tests returned 401 for the signed-in test team with AI disabled. The task had `NEXT_PRIVATE_AI_FEATURES_ENABLED=false` and neither Vertex variable.
+- Locally, a team with AI already enabled received 400 from both detection endpoints when the deployment switch was absent, even with placeholder credentials. Embeds requesting AI could not override the switch. Both opt-in browser checks passed with placeholder credentials. The combined default-off run passed all 13 AI and email transport tests. The app typecheck passed. A separate check of the full Playwright workspace reported 72 diagnostics identical to the previous commit. The UI tests use the standard Origin header to reach the application checks and handle the active detection modal and inherited preference badge.
+- Created synthetic v2 document 1727 before rollout. After rollout, sent to the SES simulator, verified the MM disclosure and signed through the embedded page. The v1 field button selector timed out on v2. Verify the draft is still unsigned, then target the field centre on the signing canvas using the v2 signing fixture. Poppler verified the original text and a valid signature over the whole file. The self-signed issuer is untrusted. Exactly one document completion and three email events were recorded. The seal and mail jobs completed without retries.
+- The temporary token returned 401 after revocation. The synthetic team had zero API tokens and the user had zero sessions. Deleted local test credentials. The synthetic account, team and completed document remain as rehearsal records. This test exercised the system SES sender. Test a new admin transport against the simulator before assigning it. No Google inference or real inbox delivery was tested.
 
 ## Problems found
 
@@ -105,7 +122,7 @@ Restore the verified snapshot or point in time to a separate RDS instance in the
 
 ## Staging rehearsal on 18 December 2026
 
-The deployed image was built from signed commit `8010dcc04` while [PR #25](https://github.com/monetarymetals/documenso/pull/25) awaits review. This direct deployment created temporary drift between the running staging service and the protected branch. **Do not run a deploy from the old branch over a v2 database.** Reviewers should check that the next SST deployment keeps the existing database, bucket, secrets and service settings. Check that it deploys this release or a compatible successor.
+The original revision 18 image was built from signed commit `8010dcc04` while [PR #25](https://github.com/monetarymetals/documenso/pull/25) awaits review. This direct deployment created temporary drift between the running staging service and the protected branch. **Do not run a deploy from the old branch over a v2 database.** Reviewers should check that the next SST deployment keeps the existing database, bucket, secrets and service settings. Check that it deploys this release or a compatible successor.
 
 ### Preflight
 
