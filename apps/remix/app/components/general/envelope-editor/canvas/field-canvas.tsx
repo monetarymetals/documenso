@@ -293,6 +293,7 @@ export const FieldCanvas = ({ canvas, container, selection, fields, enabled, ite
       selection.fieldGroups.find(
         (group) =>
           group.draggable() &&
+          !group.findOne('.field-option') &&
           pointer &&
           Konva.Util.haveIntersection(group.getClientRect(), { ...pointer, width: 0, height: 0 }),
       );

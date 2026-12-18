@@ -1,4 +1,6 @@
 import type { TLocalField } from '@documenso/lib/client-only/hooks/use-editor-fields';
+import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
+import { layoutOptions } from '@documenso/lib/universal/field-renderer/option-layout';
 import Konva from 'konva';
 import { type MouseEvent, useEffect, useRef } from 'react';
 import type { EnvelopeCanvas } from './envelope-canvas-types';
@@ -26,6 +28,7 @@ type DragOptions = {
 
 export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOptions) => {
   const session = useCanvasSession();
+  const { editorFields } = useCurrentEnvelopeEditor();
   const cancel = useRef<(() => void) | null>(null);
   useEffect(() => () => cancel.current?.(), [canvas.scale, canvas.pageNumber]);
 
@@ -43,6 +46,17 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
       return;
     }
 
+    const field = fields[0];
+    const meta = field.fieldMeta;
+    const freeform =
+      fields.length === 1 && (meta?.type === 'radio' || meta?.type === 'checkbox') && meta.optionLayout?.freeform
+        ? meta
+        : null;
+    const point = canvas.stage.current?.getPointerPosition();
+    const option =
+      freeform && point ? canvas.stage.current?.getIntersection(point)?.findAncestor('.field-option') : null;
+    const origin = option?.position();
+    let movingOption = false;
     const others = pageFields.filter((field) => !ids.has(field.formId));
     const { width, height } = canvas.unscaledViewport;
     const { scale } = canvas;
@@ -111,6 +125,22 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
         hovered instanceof HTMLDivElement && hovered !== source ? session?.pages.current.get(hovered) : undefined;
       valid = hovered === source || Boolean(destination);
       guides.destroyChildren();
+      const lockX = modifiers.shiftKey && Math.abs(dy) > Math.abs(dx);
+      const lockY = modifiers.shiftKey && !lockX;
+      movingOption = Boolean(option && !modifiers.altKey);
+      if (option && origin) {
+        option.position(origin);
+        if (movingOption) {
+          valid = hovered === source;
+          preview.hide();
+          target.position({ x: origins[0].x, y: origins[0].y });
+          offset = { x: lockX ? 0 : dx / scale, y: lockY ? 0 : dy / scale };
+          if (valid) {
+            option.position({ x: origin.x + offset.x, y: origin.y + offset.y });
+          }
+          return;
+        }
+      }
       if (!valid || destination) {
         for (const { group, x, y } of origins) {
           group.position({ x, y });
@@ -141,8 +171,6 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
       }
       preview.moveTo(layer);
       preview.setAttrs({ visible: true, x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1 });
-      const lockX = modifiers.shiftKey && Math.abs(dy) > Math.abs(dx);
-      const lockY = modifiers.shiftKey && !lockX;
       const targets = modifiers.altKey ? pageFields : others;
       const movement = { x: lockX ? 0 : (100 * dx) / (width * scale), y: lockY ? 0 : (100 * dy) / (height * scale) };
       const x = lockX ? { delta: 0, guides: [] } : snapAxis(fields, targets, 'x', movement, 400 / (width * scale));
@@ -181,6 +209,9 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
       controller.abort();
       cancel.current = null;
       preview.destroy();
+      if (option && origin) {
+        option.position(origin);
+      }
       if (dragging) {
         for (const { group, x, y } of origins) {
           group.position({ x, y });
@@ -225,6 +256,14 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
             selection.toggle('field', target);
           } else {
             selection.select('field', [target]);
+          }
+        } else if (movingOption && freeform && option) {
+          if (valid) {
+            const updates = layoutOptions(field, freeform, canvas.unscaledViewport, {
+              index: Number(option.getAttr('optionIndex')),
+              delta: offset,
+            });
+            editorFields.updateFieldByFormId(field.formId, updates);
           }
         } else if (valid && destination) {
           const page = destination.canvas.pageNumber;

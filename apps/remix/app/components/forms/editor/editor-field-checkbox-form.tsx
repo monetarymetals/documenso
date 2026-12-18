@@ -23,18 +23,17 @@ import { PlusIcon, Trash } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-
 import {
   EditorGenericFontSizeField,
   EditorGenericHideLabelField,
   EditorGenericReadOnlyField,
   EditorGenericRequiredField,
 } from './editor-field-generic-field-forms';
+import { EditorOptionLayout } from './editor-option-layout';
 
 const ZCheckboxFieldFormSchema = ZCheckboxFieldMeta.pick({
   label: true,
   hideLabel: true,
-  direction: true,
   validationRule: true,
   validationLength: true,
   required: true,
@@ -100,7 +99,6 @@ export const EditorFieldCheckboxForm = ({
     defaultValues: {
       label: value.label || '',
       hideLabel: value.hideLabel ?? false,
-      direction: value.direction || 'vertical',
       validationRule: value.validationRule || '',
       validationLength: value.validationLength || 0,
       values: value.values || [{ id: 1, checked: false, value: '' }],
@@ -175,36 +173,7 @@ export const EditorFieldCheckboxForm = ({
         <fieldset className="flex flex-col gap-2">
           <EditorGenericFontSizeField formControl={form.control} />
 
-          <FormField
-            control={form.control}
-            name="direction"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>
-                  <Trans>Direction</Trans>
-                </FormLabel>
-                <FormControl>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger
-                      data-testid="field-form-direction"
-                      className="w-full bg-background text-muted-foreground"
-                    >
-                      <SelectValue placeholder={t`Select direction`} />
-                    </SelectTrigger>
-                    <SelectContent position="popper">
-                      <SelectItem value="vertical">
-                        <Trans>Vertical</Trans>
-                      </SelectItem>
-                      <SelectItem value="horizontal">
-                        <Trans>Horizontal</Trans>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <EditorOptionLayout value={value} onChange={(changes) => onValueChange({ ...value, ...changes })} />
 
           <div className="grid grid-cols-2 items-start gap-x-2">
             <FormField
@@ -315,7 +284,7 @@ export const EditorFieldCheckboxForm = ({
 
             <ul className="space-y-2">
               {(formValues.values || []).map((value, index) => (
-                <li key={`checkbox-value-${index}`} className="flex flex-row items-center gap-2">
+                <li key={value.id} className="flex flex-row items-center gap-2">
                   <FormField
                     control={form.control}
                     name={`values.${index}.checked`}

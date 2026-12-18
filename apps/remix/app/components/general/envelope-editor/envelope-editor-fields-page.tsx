@@ -22,6 +22,7 @@ import {
   type TSignatureFieldMeta,
   type TTextFieldMeta,
 } from '@documenso/lib/types/field-meta';
+import { layoutOptions } from '@documenso/lib/universal/field-renderer/option-layout';
 import { getEnvelopeItemPermissions } from '@documenso/lib/utils/envelope';
 import { validateFieldGroup } from '@documenso/lib/utils/field-groups';
 import { getOverlappingFieldPairs } from '@documenso/lib/utils/fields-overlap';
@@ -124,7 +125,7 @@ export const EnvelopeEditorFieldsPage = () => {
     setSelectedEditorTab,
   } = useCurrentEnvelopeEditor();
 
-  const { currentEnvelopeItem, setCurrentEnvelopeItem, viewerControls } = useCurrentEnvelopeRender();
+  const { currentEnvelopeItem, setCurrentEnvelopeItem, viewerControls, pageSizes } = useCurrentEnvelopeRender();
 
   const { _ } = useLingui();
 
@@ -168,6 +169,7 @@ export const EnvelopeEditorFieldsPage = () => {
         debouncedLocalFields.map((field) => ({
           id: field.formId,
           envelopeItemId: field.envelopeItemId,
+          fieldMeta: field.fieldMeta,
           page: field.page,
           positionX: field.positionX,
           positionY: field.positionY,
@@ -190,6 +192,15 @@ export const EnvelopeEditorFieldsPage = () => {
     }
 
     // Group reconciliation (syncing shared meta to siblings) is handled by the editor fields hook.
+    const page = pageSizes.get(selectedField.envelopeItemId, selectedField.page);
+    if (
+      page &&
+      (fieldMeta?.type === 'checkbox' || fieldMeta?.type === 'radio') &&
+      (fieldMeta.hideLabel || fieldMeta.optionLayout)
+    ) {
+      editorFields.updateFieldByFormId(selectedField.formId, layoutOptions(selectedField, fieldMeta, page));
+      return;
+    }
     editorFields.updateFieldByFormId(selectedField.formId, { fieldMeta });
   };
 

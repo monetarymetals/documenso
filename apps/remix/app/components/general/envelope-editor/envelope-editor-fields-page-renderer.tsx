@@ -7,7 +7,10 @@ import {
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { EnvelopeContentType } from '@documenso/lib/types/envelope-content-meta';
 import { getContentTransformerConfig } from '@documenso/lib/universal/content-renderer/content-geometry';
-import { DEFAULT_TRANSFORMER_SELECTION_CONFIG } from '@documenso/lib/universal/konva/transformer';
+import {
+  DEFAULT_TRANSFORMER_SELECTION_CONFIG,
+  MOVE_ONLY_TRANSFORMER_SELECTION_CONFIG,
+} from '@documenso/lib/universal/konva/transformer';
 import { canContentBeChanged } from '@documenso/lib/utils/envelope';
 import { resolveEnvelopeContentLimits } from '@documenso/lib/utils/envelope-content';
 import { useLingui } from '@lingui/react/macro';
@@ -91,7 +94,9 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
   const selection = useEnvelopeCanvasSelection({
     getTransformerConfig: (kind, groups) => {
       if (kind === 'field') {
-        return DEFAULT_TRANSFORMER_SELECTION_CONFIG;
+        return groups.some((group) => group.findOne('.field-option'))
+          ? MOVE_ONLY_TRANSFORMER_SELECTION_CONFIG
+          : DEFAULT_TRANSFORMER_SELECTION_CONFIG;
       }
 
       const selectedContents = groups.map((group) => editorContents.getContentByFormId(group.id()));

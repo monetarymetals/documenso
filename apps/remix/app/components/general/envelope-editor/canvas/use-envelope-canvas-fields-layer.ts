@@ -81,6 +81,7 @@ export const useEnvelopeCanvasFieldsLayer = ({
       debouncedPageFields.map((field) => ({
         id: field.formId,
         envelopeItemId: field.envelopeItemId,
+        fieldMeta: field.fieldMeta,
         page: field.page,
         positionX: field.positionX,
         positionY: field.positionY,
@@ -182,6 +183,13 @@ export const useEnvelopeCanvasFieldsLayer = ({
    * every render and would otherwise clobber a direct stroke change).
    */
   const syncOverlapHighlight = (fieldGroup: Konva.Group, isOverlapping: boolean) => {
+    const options = fieldGroup.find<Konva.Group>('.field-option');
+    if (options.length) {
+      for (const item of options) {
+        syncOverlapHighlight(item, isOverlapping);
+      }
+      return;
+    }
     const existingHighlight = fieldGroup.findOne('.field-overlap-highlight');
 
     // Skip while a field is actively being dragged/resized. The highlight is driven
