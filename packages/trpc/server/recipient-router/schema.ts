@@ -1,13 +1,14 @@
-import { RecipientRole } from '@prisma/client';
-import { z } from 'zod';
-
 import { isTemplateRecipientEmailPlaceholder } from '@documenso/lib/constants/template';
 import {
+  ZRecipientAccessAuthSchema,
   ZRecipientAccessAuthTypesSchema,
   ZRecipientActionAuthSchema,
   ZRecipientActionAuthTypesSchema,
 } from '@documenso/lib/types/document-auth';
-import { ZRecipientLiteSchema, ZRecipientSchema } from '@documenso/lib/types/recipient';
+import { ZRecipientLiteSchema, ZRecipientSchema, ZRecipientSigningOrderSchema } from '@documenso/lib/types/recipient';
+import { zEmail } from '@documenso/lib/utils/zod';
+import { RecipientRole } from '@prisma/client';
+import { z } from 'zod';
 
 export const ZGetRecipientRequestSchema = z.object({
   recipientId: z.number(),
@@ -23,22 +24,22 @@ export const ZGetRecipientResponseSchema = ZRecipientSchema;
  * pass along required details.
  */
 export const ZCreateRecipientSchema = z.object({
-  email: z.string().toLowerCase().email().min(1).max(254),
+  email: zEmail().toLowerCase().min(1).max(254),
   name: z.string().max(255),
   role: z.nativeEnum(RecipientRole),
-  signingOrder: z.number().optional(),
-  accessAuth: z.array(ZRecipientAccessAuthTypesSchema).optional().default([]),
-  actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
+  signingOrder: ZRecipientSigningOrderSchema.optional(),
+  accessAuth: z.array(ZRecipientAccessAuthTypesSchema).default([]).optional(),
+  actionAuth: z.array(ZRecipientActionAuthTypesSchema).default([]).optional(),
 });
 
 export const ZUpdateRecipientSchema = z.object({
   id: z.number().describe('The ID of the recipient to update.'),
-  email: z.string().toLowerCase().email().min(1).max(254).optional(),
+  email: zEmail().toLowerCase().min(1).max(254).optional(),
   name: z.string().max(255).optional(),
   role: z.nativeEnum(RecipientRole).optional(),
-  signingOrder: z.number().optional(),
-  accessAuth: z.array(ZRecipientAccessAuthTypesSchema).optional().default([]),
-  actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
+  signingOrder: ZRecipientSigningOrderSchema.optional(),
+  accessAuth: z.array(ZRecipientAccessAuthTypesSchema).default([]).optional(),
+  actionAuth: z.array(ZRecipientActionAuthTypesSchema).default([]).optional(),
 });
 
 export const ZCreateDocumentRecipientRequestSchema = z.object({
@@ -81,11 +82,11 @@ export const ZSetDocumentRecipientsRequestSchema = z.object({
   documentId: z.number(),
   recipients: z.array(
     z.object({
-      nativeId: z.number().optional(),
-      email: z.string().toLowerCase().email().min(1).max(254),
+      id: z.number().optional(),
+      email: zEmail().toLowerCase().min(1).max(254),
       name: z.string().max(255),
       role: z.nativeEnum(RecipientRole),
-      signingOrder: z.number().optional(),
+      signingOrder: ZRecipientSigningOrderSchema.optional(),
       actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
     }),
   ),
@@ -135,22 +136,19 @@ export const ZSetTemplateRecipientsRequestSchema = z.object({
   templateId: z.number(),
   recipients: z.array(
     z.object({
-      nativeId: z.number().optional(),
+      id: z.number().optional(),
       email: z
         .string()
         .toLowerCase()
         .refine(
           (email) => {
-            return (
-              isTemplateRecipientEmailPlaceholder(email) ||
-              z.string().email().safeParse(email).success
-            );
+            return isTemplateRecipientEmailPlaceholder(email) || zEmail().safeParse(email).success;
           },
           { message: 'Please enter a valid email address' },
         ),
       name: z.string(),
       role: z.nativeEnum(RecipientRole),
-      signingOrder: z.number().optional(),
+      signingOrder: ZRecipientSigningOrderSchema.optional(),
       actionAuth: z.array(ZRecipientActionAuthTypesSchema).optional().default([]),
     }),
   ),
@@ -163,18 +161,40 @@ export const ZSetTemplateRecipientsResponseSchema = z.object({
 export const ZCompleteDocumentWithTokenMutationSchema = z.object({
   token: z.string(),
   documentId: z.number(),
-  authOptions: ZRecipientActionAuthSchema.optional(),
+  accessAuthOptions: ZRecipientAccessAuthSchema.optional(),
   nextSigner: z
     .object({
-      email: z.string().email().max(254),
+      email: zEmail().max(254),
       name: z.string().min(1).max(255),
+    })
+    .optional(),
+  recipientOverride: z
+    .object({
+      email: zEmail().trim().toLowerCase().max(254).optional(),
+      name: z.string().max(255).optional(),
     })
     .optional(),
 });
 
-export type TCompleteDocumentWithTokenMutationSchema = z.infer<
-  typeof ZCompleteDocumentWithTokenMutationSchema
->;
+export type TCompleteDocumentWithTokenMutationSchema = z.infer<typeof ZCompleteDocumentWithTokenMutationSchema>;
+
+/**
+ * Discriminated response: SES envelopes return `{ status: 'SIGNED' }` after
+ * the in-place completion; TSP (AES/QES) envelopes return
+ * `{ status: 'REDIRECT', redirectUrl, sessionId }` pointing at the credential-scope
+ * OAuth authorize endpoint for the given `CscSession`. `{ status: 'ALREADY_SIGNED' }` is returned when
+ * the recipient had already signed prior to this request (retries, stale
+ * tabs, concurrent submissions) so callers can notify the user instead of
+ * erroring. Frontend callers can branch on `status` — existing callers
+ * ignored the response and remain compatible.
+ */
+export const ZCompleteDocumentWithTokenResponseSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('REDIRECT'), redirectUrl: z.string(), sessionId: z.string() }),
+  z.object({ status: z.literal('SIGNED') }),
+  z.object({ status: z.literal('ALREADY_SIGNED') }),
+]);
+
+export type TCompleteDocumentWithTokenResponseSchema = z.infer<typeof ZCompleteDocumentWithTokenResponseSchema>;
 
 export const ZRejectDocumentWithTokenMutationSchema = z.object({
   token: z.string(),
@@ -183,6 +203,4 @@ export const ZRejectDocumentWithTokenMutationSchema = z.object({
   authOptions: ZRecipientActionAuthSchema.optional(),
 });
 
-export type TRejectDocumentWithTokenMutationSchema = z.infer<
-  typeof ZRejectDocumentWithTokenMutationSchema
->;
+export type TRejectDocumentWithTokenMutationSchema = z.infer<typeof ZRejectDocumentWithTokenMutationSchema>;

@@ -1,19 +1,14 @@
-import { Prisma } from '@prisma/client';
-
 import { buildTeamWhereQuery } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
+import { EnvelopeType, Prisma } from '@prisma/client';
 
 export type GetRecipientSuggestionsOptions = {
   userId: number;
-  teamId?: number;
+  teamId: number;
   query: string;
 };
 
-export const getRecipientSuggestions = async ({
-  userId,
-  teamId,
-  query,
-}: GetRecipientSuggestionsOptions) => {
+export const getRecipientSuggestions = async ({ userId, teamId, query }: GetRecipientSuggestionsOptions) => {
   const trimmedQuery = query.trim();
 
   const nameEmailFilter = trimmedQuery
@@ -37,7 +32,8 @@ export const getRecipientSuggestions = async ({
 
   const recipients = await prisma.recipient.findMany({
     where: {
-      document: {
+      envelope: {
+        type: EnvelopeType.DOCUMENT,
         team: buildTeamWhereQuery({ teamId, userId }),
       },
       ...nameEmailFilter,
@@ -45,7 +41,7 @@ export const getRecipientSuggestions = async ({
     select: {
       name: true,
       email: true,
-      document: {
+      envelope: {
         select: {
           createdAt: true,
         },
@@ -53,7 +49,7 @@ export const getRecipientSuggestions = async ({
     },
     distinct: ['email'],
     orderBy: {
-      document: {
+      envelope: {
         createdAt: 'desc',
       },
     },
@@ -88,9 +84,7 @@ export const getRecipientSuggestions = async ({
       take: 5,
     });
 
-    const uniqueTeamMember = teamMembers.find(
-      (member) => !recipients.some((r) => r.email === member.user.email),
-    );
+    const uniqueTeamMember = teamMembers.find((member) => !recipients.some((r) => r.email === member.user.email));
 
     if (uniqueTeamMember) {
       const teamMemberSuggestion = {

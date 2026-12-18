@@ -1,11 +1,10 @@
-import type { OrganisationGlobalSettings, Prisma, TeamGlobalSettings } from '@prisma/client';
-
-import type { TeamGroup } from '@documenso/prisma/generated/types';
-import type { TeamMemberRole } from '@documenso/prisma/generated/types';
+import { type TeamGroup, TeamMemberRole } from '@documenso/prisma/generated/types';
+import type { DocumentVisibility, OrganisationGlobalSettings, Prisma, TeamGlobalSettings } from '@prisma/client';
 
 import { NEXT_PUBLIC_WEBAPP_URL } from '../constants/app';
 import {
   LOWEST_TEAM_ROLE,
+  TEAM_DOCUMENT_VISIBILITY_MAP,
   TEAM_MEMBER_ROLE_HIERARCHY,
   TEAM_MEMBER_ROLE_PERMISSIONS_MAP,
 } from '../constants/teams';
@@ -34,6 +33,10 @@ export const formatTemplatesPath = (teamUrl: string) => {
   return `/t/${teamUrl}/templates`;
 };
 
+export const formatAnalyticsPath = (teamUrl: string) => {
+  return `/t/${teamUrl}/analytics`;
+};
+
 /**
  * Determines whether a team member can execute a given action.
  *
@@ -46,6 +49,17 @@ export const canExecuteTeamAction = (
   role: keyof typeof TEAM_MEMBER_ROLE_MAP,
 ) => {
   return TEAM_MEMBER_ROLE_PERMISSIONS_MAP[action].some((i) => i === role);
+};
+
+/**
+ * Determines whether a team role can access the visibility of a document.
+ *
+ * @param action The action the user is trying to execute.
+ * @param role The current role of the user.
+ * @returns Whether the user can execute the action.
+ */
+export const canAccessTeamDocument = (role: TeamMemberRole, visibility: DocumentVisibility) => {
+  return TEAM_DOCUMENT_VISIBILITY_MAP[role].some((i) => i === visibility);
 };
 
 /**
@@ -106,7 +120,7 @@ export const extractTeamSignatureSettings = (
   return signatureTypes;
 };
 
-type BuildTeamWhereQueryOptions = {
+export type BuildTeamWhereQueryOptions = {
   teamId: number | undefined;
   userId: number;
   roles?: TeamMemberRole[];
@@ -167,6 +181,7 @@ export const generateDefaultTeamSettings = (): Omit<TeamGlobalSettings, 'id' | '
     documentLanguage: null,
     documentTimezone: null,
     documentDateFormat: null,
+    delegateDocumentOwnership: null,
 
     includeSenderDetails: null,
     includeSigningCertificate: null,
@@ -180,11 +195,21 @@ export const generateDefaultTeamSettings = (): Omit<TeamGlobalSettings, 'id' | '
     brandingLogo: null,
     brandingUrl: null,
     brandingCompanyDetails: null,
+    brandingColors: null,
+    brandingCss: null,
 
     emailDocumentSettings: null,
     emailId: null,
     emailReplyTo: null,
     // emailReplyToName: null,
+
+    defaultRecipients: null,
+
+    envelopeExpirationPeriod: null,
+
+    reminderSettings: null,
+
+    aiFeaturesEnabled: null,
   };
 };
 
@@ -213,4 +238,8 @@ export const extractDerivedTeamSettings = (
   }
 
   return derivedSettings;
+};
+
+export const isMemberManagerOrAbove = (role: TeamMemberRole) => {
+  return role === TeamMemberRole.ADMIN || role === TeamMemberRole.MANAGER;
 };

@@ -1,14 +1,17 @@
 import { z } from 'zod';
 
+import { ZSuccessResponseSchema } from '../schema';
 import type { TrpcRouteMeta } from '../trpc';
-import { ZSuccessResponseSchema } from './schema';
 
 export const deleteDocumentMeta: TrpcRouteMeta = {
   openapi: {
     method: 'POST',
     path: '/document/delete',
     summary: 'Delete document',
+    description:
+      'Deprecated: this endpoint is being replaced by the Envelope API. See https://docs.documenso.com/docs/developers/api/migrate-to-envelopes for the migration guide.',
     tags: ['Document'],
+    deprecated: true,
   },
 };
 

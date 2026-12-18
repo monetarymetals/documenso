@@ -1,10 +1,12 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
-
-import { getRecipientsForTemplate } from '@documenso/lib/server-only/recipient/get-recipients-for-template';
+import { getEnvelopeWhereInput } from '@documenso/lib/server-only/envelope/get-envelope-by-id';
 import { getTemplateById } from '@documenso/lib/server-only/template/get-template-by-id';
+import { mapSecondaryIdToTemplateId } from '@documenso/lib/utils/envelope';
+import { prisma } from '@documenso/prisma';
 import { seedBlankTemplate } from '@documenso/prisma/seed/templates';
 import { seedUser } from '@documenso/prisma/seed/users';
+import type { Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { EnvelopeType } from '@prisma/client';
 
 import { apiSignin } from '../fixtures/authentication';
 
@@ -17,7 +19,7 @@ const setupTemplateAndNavigateToSignersStep = async (page: Page) => {
   await apiSignin({
     page,
     email: user.email,
-    redirectPath: `/templates/${template.id}/edit`,
+    redirectPath: `/t/${team.url}/templates/${mapSecondaryIdToTemplateId(template.secondaryId)}/edit`,
   });
 
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -47,7 +49,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
 
     await expect(async () => {
       const retrievedRecipients = await getRecipientsForTemplate({
-        templateId: template.id,
+        templateId: mapSecondaryIdToTemplateId(template.secondaryId),
         userId: user.id,
         teamId: team.id,
       });
@@ -71,7 +73,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
 
     await expect(async () => {
       const retrievedRecipients = await getRecipientsForTemplate({
-        templateId: template.id,
+        templateId: mapSecondaryIdToTemplateId(template.secondaryId),
         userId: user.id,
         teamId: team.id,
       });
@@ -99,7 +101,7 @@ test.describe('AutoSave Signers Step - Templates', () => {
 
     await expect(async () => {
       const retrievedRecipients = await getRecipientsForTemplate({
-        templateId: template.id,
+        templateId: mapSecondaryIdToTemplateId(template.secondaryId),
         userId: user.id,
         teamId: team.id,
       });
@@ -118,18 +120,12 @@ test.describe('AutoSave Signers Step - Templates', () => {
 
     await page.getByRole('button', { name: 'Add placeholder recipient' }).click();
 
-    await page
-      .getByTestId('placeholder-recipient-email-input')
-      .nth(1)
-      .fill('recipient2@documenso.com');
+    await page.getByTestId('placeholder-recipient-email-input').nth(1).fill('recipient2@documenso.com');
     await page.getByTestId('placeholder-recipient-name-input').nth(1).fill('Recipient 2');
 
     await page.getByRole('button', { name: 'Add placeholder recipient' }).click();
 
-    await page
-      .getByTestId('placeholder-recipient-email-input')
-      .nth(2)
-      .fill('recipient3@documenso.com');
+    await page.getByTestId('placeholder-recipient-email-input').nth(2).fill('recipient3@documenso.com');
     await page.getByTestId('placeholder-recipient-name-input').nth(2).fill('Recipient 3');
 
     await triggerAutosave(page);
@@ -152,13 +148,16 @@ test.describe('AutoSave Signers Step - Templates', () => {
 
     await expect(async () => {
       const retrievedTemplate = await getTemplateById({
-        id: template.id,
+        id: {
+          type: 'envelopeId',
+          id: template.id,
+        },
         userId: user.id,
         teamId: team.id,
       });
 
       const retrievedRecipients = await getRecipientsForTemplate({
-        templateId: template.id,
+        templateId: mapSecondaryIdToTemplateId(template.secondaryId),
         userId: user.id,
         teamId: team.id,
       });
@@ -172,3 +171,32 @@ test.describe('AutoSave Signers Step - Templates', () => {
     }).toPass();
   });
 });
+
+export interface GetRecipientsForTemplateOptions {
+  templateId: number;
+  userId: number;
+  teamId: number;
+}
+
+const getRecipientsForTemplate = async ({ templateId, userId, teamId }: GetRecipientsForTemplateOptions) => {
+  const { envelopeWhereInput } = await getEnvelopeWhereInput({
+    id: {
+      type: 'templateId',
+      id: templateId,
+    },
+    type: EnvelopeType.TEMPLATE,
+    userId,
+    teamId,
+  });
+
+  const recipients = await prisma.recipient.findMany({
+    where: {
+      envelope: envelopeWhereInput,
+    },
+    orderBy: {
+      id: 'asc',
+    },
+  });
+
+  return recipients;
+};

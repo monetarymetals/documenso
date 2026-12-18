@@ -2,10 +2,13 @@ import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-log
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { prisma } from '@documenso/prisma';
+import { EnvelopeType } from '@prisma/client';
 
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { canRecipientFieldsBeModified } from '../../utils/recipients';
-import { getDocumentWhereInput } from '../document/get-document-by-id';
+import { assertEnvelopeMutable } from '../envelope/assert-envelope-mutable';
+import { getEnvelopeWhereInput } from '../envelope/get-envelope-by-id';
+import { lockEnvelope } from '../envelope/lock-envelope';
 
 export interface DeleteDocumentFieldOptions {
   userId: number;
@@ -14,12 +17,8 @@ export interface DeleteDocumentFieldOptions {
   requestMetadata: ApiRequestMetadata;
 }
 
-export const deleteDocumentField = async ({
-  userId,
-  teamId,
-  fieldId,
-  requestMetadata,
-}: DeleteDocumentFieldOptions): Promise<void> => {
+export const deleteDocumentField = async ({ userId, teamId, fieldId, requestMetadata }: DeleteDocumentFieldOptions) => {
+  // Unauthenticated check, we do the real check later.
   const field = await prisma.field.findFirst({
     where: {
       id: fieldId,
@@ -32,65 +31,98 @@ export const deleteDocumentField = async ({
     });
   }
 
-  const documentId = field.documentId;
-
-  if (!documentId) {
-    throw new AppError(AppErrorCode.NOT_FOUND, {
-      message: 'Field does not belong to a document. Use delete template field instead.',
-    });
-  }
-
-  const { documentWhereInput } = await getDocumentWhereInput({
-    documentId,
+  const { envelopeWhereInput } = await getEnvelopeWhereInput({
+    id: {
+      type: 'envelopeId',
+      id: field.envelopeId,
+    },
+    type: EnvelopeType.DOCUMENT,
     userId,
     teamId,
   });
 
-  const document = await prisma.document.findFirst({
-    where: documentWhereInput,
-    include: {
-      recipients: {
-        where: {
-          id: field.recipientId,
-        },
-        include: {
-          fields: true,
-        },
-      },
+  const unlockedEnvelope = await prisma.envelope.findUnique({
+    where: envelopeWhereInput,
+    select: {
+      id: true,
     },
   });
 
-  if (!document) {
+  if (!unlockedEnvelope) {
     throw new AppError(AppErrorCode.NOT_FOUND, {
       message: 'Document not found',
     });
   }
 
-  if (document.completedAt) {
-    throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: 'Document already complete',
+  return await prisma.$transaction(async (tx) => {
+    await lockEnvelope(tx, unlockedEnvelope.id);
+
+    const lockedField = await tx.field.findFirst({
+      where: {
+        id: fieldId,
+        envelopeId: unlockedEnvelope.id,
+      },
     });
-  }
 
-  const recipient = document.recipients.find((recipient) => recipient.id === field.recipientId);
+    if (!lockedField) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'Field not found',
+      });
+    }
 
-  if (!recipient) {
-    throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: `Recipient for field ${fieldId} not found`,
+    const envelope = await tx.envelope.findUnique({
+      where: envelopeWhereInput,
+      include: {
+        recipients: {
+          where: {
+            id: lockedField.recipientId,
+          },
+          include: {
+            fields: true,
+          },
+        },
+      },
     });
-  }
 
-  // Check whether the recipient associated with the field can have new fields created.
-  if (!canRecipientFieldsBeModified(recipient, recipient.fields)) {
-    throw new AppError(AppErrorCode.INVALID_REQUEST, {
-      message: 'Recipient has already interacted with the document.',
-    });
-  }
+    if (!envelope) {
+      throw new AppError(AppErrorCode.NOT_FOUND, {
+        message: 'Document not found',
+      });
+    }
 
-  await prisma.$transaction(async (tx) => {
+    await assertEnvelopeMutable(envelope);
+
+    if (envelope.completedAt) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Document already complete',
+      });
+    }
+
+    const recipient = envelope.recipients.find((recipient) => recipient.id === lockedField.recipientId);
+
+    if (!recipient) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: `Recipient for field ${fieldId} not found`,
+      });
+    }
+
+    // Check whether the recipient associated with the field can have new fields created.
+    if (!canRecipientFieldsBeModified(recipient, recipient.fields)) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Recipient has already interacted with the document.',
+      });
+    }
+
+    if (lockedField.groupId) {
+      throw new AppError(AppErrorCode.INVALID_REQUEST, {
+        message: 'Fields in a group cannot be deleted through this endpoint. Use /envelope/field/delete instead.',
+      });
+    }
+
     const deletedField = await tx.field.delete({
       where: {
         id: fieldId,
+        envelopeId: envelope.id,
       },
     });
 
@@ -98,7 +130,7 @@ export const deleteDocumentField = async ({
     await tx.documentAuditLog.create({
       data: createDocumentAuditLogData({
         type: DOCUMENT_AUDIT_LOG_TYPE.FIELD_DELETED,
-        documentId,
+        envelopeId: envelope.id,
         metadata: requestMetadata,
         data: {
           fieldId: deletedField.secondaryId,
@@ -108,5 +140,7 @@ export const deleteDocumentField = async ({
         },
       }),
     });
+
+    return deletedField;
   });
 };

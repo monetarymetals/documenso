@@ -1,35 +1,31 @@
+import { IS_DOCUMENSO_CLOUD } from '@documenso/lib/constants/app';
+import { trpc } from '@documenso/trpc/react';
+import type { TGetUserResponse } from '@documenso/trpc/server/admin-router/get-user.types';
+import { ZUpdateUserRequestSchema } from '@documenso/trpc/server/admin-router/update-user.types';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@documenso/ui/primitives/accordion';
+import { Button } from '@documenso/ui/primitives/button';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
+import { Input } from '@documenso/ui/primitives/input';
+import { SpinnerBox } from '@documenso/ui/primitives/spinner';
+import { useToast } from '@documenso/ui/primitives/use-toast';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { useForm } from 'react-hook-form';
-import { useRevalidator } from 'react-router';
-import { Link } from 'react-router';
+import { Link, useRevalidator } from 'react-router';
 import type { z } from 'zod';
-
-import { trpc } from '@documenso/trpc/react';
-import type { TGetUserResponse } from '@documenso/trpc/server/admin-router/get-user.types';
-import { ZUpdateUserRequestSchema } from '@documenso/trpc/server/admin-router/update-user.types';
-import { Button } from '@documenso/ui/primitives/button';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@documenso/ui/primitives/form/form';
-import { Input } from '@documenso/ui/primitives/input';
-import { SpinnerBox } from '@documenso/ui/primitives/spinner';
-import { useToast } from '@documenso/ui/primitives/use-toast';
 
 import { AdminOrganisationCreateDialog } from '~/components/dialogs/admin-organisation-create-dialog';
 import { AdminUserDeleteDialog } from '~/components/dialogs/admin-user-delete-dialog';
 import { AdminUserDisableDialog } from '~/components/dialogs/admin-user-disable-dialog';
 import { AdminUserEnableDialog } from '~/components/dialogs/admin-user-enable-dialog';
 import { AdminUserResetTwoFactorDialog } from '~/components/dialogs/admin-user-reset-two-factor-dialog';
+import { AdminTagsSection } from '~/components/general/admin-tags-section';
 import { GenericErrorLayout } from '~/components/general/generic-error-layout';
+import { SettingsHeader } from '~/components/general/settings-header';
 import { AdminOrganisationsTable } from '~/components/tables/admin-organisations-table';
+import { AdminUserTeamsTable } from '~/components/tables/admin-user-teams-table';
 
 import { MultiSelectRoleCombobox } from '../../../components/general/multiselect-role-combobox';
 
@@ -59,8 +55,7 @@ export default function UserPage({ params }: { params: { id: number } }) {
           404: {
             heading: msg`User not found`,
             subHeading: msg`404 User not found`,
-            message: msg`The user you are looking for may have been removed, renamed or may have never
-                    existed.`,
+            message: msg`The user you are looking for may have been removed, renamed or may have never existed.`,
           },
         }}
         primaryButton={
@@ -123,12 +118,15 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
 
   return (
     <div>
-      <h2 className="text-4xl font-semibold">
-        <Trans>Manage {user?.name}'s profile</Trans>
-      </h2>
+      <SettingsHeader
+        hideDivider
+        title={<Trans>Manage {user?.name}'s profile</Trans>}
+        subtitle={<Trans>Update the user's details and roles</Trans>}
+      />
+
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
-          <fieldset className="mt-6 flex w-full flex-col gap-y-4">
+          <fieldset className="mt-4 flex w-full flex-col gap-y-4">
             <FormField
               control={form.control}
               name="name"
@@ -170,10 +168,7 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
                       <Trans>Roles</Trans>
                     </FormLabel>
                     <FormControl>
-                      <MultiSelectRoleCombobox
-                        listValues={roles}
-                        onChange={(values: string[]) => onChange(values)}
-                      />
+                      <MultiSelectRoleCombobox listValues={roles} onChange={(values: string[]) => onChange(values)} />
                     </FormControl>
                     <FormMessage />
                   </fieldset>
@@ -192,13 +187,21 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
 
       <hr className="my-8" />
 
+      {IS_DOCUMENSO_CLOUD() && (
+        <>
+          <AdminTagsSection subject={{ type: 'user', userId: user.id }} />
+
+          <hr className="my-8" />
+        </>
+      )}
+
       <div>
         <div className="mb-4 flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold leading-none tracking-tight">
+            <h3 className="font-semibold text-lg leading-none tracking-tight">
               <Trans>User Organisations</Trans>
             </h3>
-            <p className="text-muted-foreground mt-1.5 text-sm">
+            <p className="mt-1.5 text-muted-foreground text-sm">
               <Trans>Organisations that the user is a member of.</Trans>
             </p>
           </div>
@@ -213,12 +216,30 @@ const AdminUserPage = ({ user }: { user: TGetUserResponse }) => {
           />
         </div>
 
-        <AdminOrganisationsTable
-          memberUserId={user.id}
-          showOwnerColumn={false}
-          hidePaginationUntilOverflow
-        />
+        <AdminOrganisationsTable memberUserId={user.id} showOwnerColumn={false} hidePaginationUntilOverflow />
       </div>
+
+      <hr className="my-8" />
+
+      <Accordion type="single" collapsible>
+        <AccordionItem value="team-memberships" className="border-b-0">
+          <AccordionTrigger className="py-0">
+            <div className="text-left">
+              <h3 className="font-semibold text-lg leading-none tracking-tight">
+                <Trans>Team Memberships</Trans>
+              </h3>
+              <p className="mt-1.5 font-normal text-muted-foreground text-sm">
+                <Trans>Teams that this user is a member of and their roles.</Trans>
+              </p>
+            </div>
+          </AccordionTrigger>
+          <AccordionContent>
+            <div className="mt-4">
+              <AdminUserTeamsTable userId={user.id} />
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
 
       <div className="mt-16 flex flex-col gap-4">
         {user && user.twoFactorEnabled && <AdminUserResetTwoFactorDialog user={user} />}

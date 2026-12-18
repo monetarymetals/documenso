@@ -113,6 +113,12 @@ export default $config({
       environment.NEXT_PUBLIC_POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY;
     }
 
+    if (process.env.NEXT_PRIVATE_AI_FEATURES_ENABLED === 'true' && process.env.GOOGLE_VERTEX_PROJECT_ID?.trim()) {
+      environment.NEXT_PRIVATE_AI_FEATURES_ENABLED = 'true';
+      environment.GOOGLE_VERTEX_PROJECT_ID = process.env.GOOGLE_VERTEX_PROJECT_ID;
+      environment.GOOGLE_VERTEX_API_KEY = new sst.Secret('GoogleVertexApiKey').value;
+    }
+
     // Service configuration
     const serviceConfig: sst.aws.ServiceArgs = {
       cluster,
@@ -139,11 +145,8 @@ export default $config({
       },
       memory: isProduction ? ('4 GB' as const) : ('2 GB' as const),
       cpu: isProduction ? ('2 vCPU' as const) : ('1 vCPU' as const),
-      // Health check configuration
       health: {
-        // TODO: fix health check
-        // command: ['CMD-SHELL', 'curl -f http://localhost:3000/api/health || exit 1'],
-        command: ['CMD-SHELL', 'exit 0'],
+        command: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health'],
         startPeriod: '60 seconds' as const,
         timeout: '5 seconds' as const,
         interval: '30 seconds' as const,

@@ -1,9 +1,9 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from '@playwright/test';
-
-import { getFieldsForDocument } from '@documenso/lib/server-only/field/get-fields-for-document';
+import { PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
+import { prisma } from '@documenso/prisma';
 import { seedBlankDocument } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
+import type { Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
 
@@ -14,7 +14,7 @@ const setupDocumentAndNavigateToFieldsStep = async (page: Page) => {
   await apiSignin({
     page,
     email: user.email,
-    redirectPath: `/documents/${document.id}/edit`,
+    redirectPath: `/t/${team.url}/documents/${document.id}/edit`,
   });
 
   await page.getByRole('button', { name: 'Continue' }).click();
@@ -46,7 +46,7 @@ test.describe('AutoSave Fields Step', () => {
     await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 100,
@@ -54,7 +54,7 @@ test.describe('AutoSave Fields Step', () => {
     });
 
     await page.getByRole('button', { name: 'Text' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 200,
@@ -63,10 +63,7 @@ test.describe('AutoSave Fields Step', () => {
 
     await page.getByTestId('field-advanced-settings-footer').waitFor({ state: 'visible' });
 
-    await page
-      .getByTestId('field-advanced-settings-footer')
-      .getByRole('button', { name: 'Cancel' })
-      .click();
+    await page.getByTestId('field-advanced-settings-footer').getByRole('button', { name: 'Cancel' }).click();
 
     await triggerAutosave(page);
 
@@ -74,7 +71,7 @@ test.describe('AutoSave Fields Step', () => {
     await page.getByRole('option', { name: 'Recipient 2 (recipient2@documenso.com)' }).click();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 500,
@@ -84,16 +81,13 @@ test.describe('AutoSave Fields Step', () => {
     await triggerAutosave(page);
 
     await expect(async () => {
-      const retrievedFields = await getFieldsForDocument({
-        documentId: document.id,
-        userId: user.id,
-        teamId: team.id,
+      const retrievedFields = await getFieldsForEnvelope({
+        envelopeId: document.id,
       });
 
       expect(retrievedFields.length).toBe(3);
-      expect(retrievedFields[0].type).toBe('SIGNATURE');
-      expect(retrievedFields[1].type).toBe('TEXT');
-      expect(retrievedFields[2].type).toBe('SIGNATURE');
+      expect(retrievedFields.filter((field) => field.type === 'SIGNATURE')).toHaveLength(2);
+      expect(retrievedFields.filter((field) => field.type === 'TEXT')).toHaveLength(1);
     }).toPass();
   });
 
@@ -103,7 +97,7 @@ test.describe('AutoSave Fields Step', () => {
     await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 100,
@@ -111,7 +105,7 @@ test.describe('AutoSave Fields Step', () => {
     });
 
     await page.getByRole('button', { name: 'Text' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 200,
@@ -120,10 +114,7 @@ test.describe('AutoSave Fields Step', () => {
 
     await page.getByTestId('field-advanced-settings-footer').waitFor({ state: 'visible' });
 
-    await page
-      .getByTestId('field-advanced-settings-footer')
-      .getByRole('button', { name: 'Cancel' })
-      .click();
+    await page.getByTestId('field-advanced-settings-footer').getByRole('button', { name: 'Cancel' }).click();
 
     await triggerAutosave(page);
 
@@ -131,7 +122,7 @@ test.describe('AutoSave Fields Step', () => {
     await page.getByRole('option', { name: 'Recipient 2 (recipient2@documenso.com)' }).click();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 500,
@@ -149,10 +140,8 @@ test.describe('AutoSave Fields Step', () => {
     await triggerAutosave(page);
 
     await expect(async () => {
-      const retrievedFields = await getFieldsForDocument({
-        documentId: document.id,
-        userId: user.id,
-        teamId: team.id,
+      const retrievedFields = await getFieldsForEnvelope({
+        envelopeId: document.id,
       });
 
       expect(retrievedFields.length).toBe(2);
@@ -167,7 +156,7 @@ test.describe('AutoSave Fields Step', () => {
     await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 100,
@@ -175,7 +164,7 @@ test.describe('AutoSave Fields Step', () => {
     });
 
     await page.getByRole('button', { name: 'Text' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 200,
@@ -184,10 +173,7 @@ test.describe('AutoSave Fields Step', () => {
 
     await page.getByTestId('field-advanced-settings-footer').waitFor({ state: 'visible' });
 
-    await page
-      .getByTestId('field-advanced-settings-footer')
-      .getByRole('button', { name: 'Cancel' })
-      .click();
+    await page.getByTestId('field-advanced-settings-footer').getByRole('button', { name: 'Cancel' }).click();
 
     await triggerAutosave(page);
 
@@ -195,7 +181,7 @@ test.describe('AutoSave Fields Step', () => {
     await page.getByRole('option', { name: 'Recipient 2 (recipient2@documenso.com)' }).click();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 500,
@@ -213,17 +199,13 @@ test.describe('AutoSave Fields Step', () => {
     await triggerAutosave(page);
 
     await expect(async () => {
-      const retrievedFields = await getFieldsForDocument({
-        documentId: document.id,
-        userId: user.id,
-        teamId: team.id,
+      const retrievedFields = await getFieldsForEnvelope({
+        envelopeId: document.id,
       });
 
       expect(retrievedFields.length).toBe(4);
-      expect(retrievedFields[0].type).toBe('SIGNATURE');
-      expect(retrievedFields[1].type).toBe('TEXT');
-      expect(retrievedFields[2].type).toBe('SIGNATURE');
-      expect(retrievedFields[3].type).toBe('SIGNATURE');
+      expect(retrievedFields.filter((field) => field.type === 'SIGNATURE')).toHaveLength(3);
+      expect(retrievedFields.filter((field) => field.type === 'TEXT')).toHaveLength(1);
     }).toPass();
   });
 
@@ -233,7 +215,7 @@ test.describe('AutoSave Fields Step', () => {
     await expect(page.getByRole('heading', { name: 'Add Fields' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Signature' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 100,
@@ -241,7 +223,7 @@ test.describe('AutoSave Fields Step', () => {
     });
 
     await page.getByRole('button', { name: 'Text' }).click();
-    await page.locator('canvas').click({
+    await page.locator(PDF_VIEWER_PAGE_SELECTOR).click({
       position: {
         x: 100,
         y: 200,
@@ -252,32 +234,29 @@ test.describe('AutoSave Fields Step', () => {
     await page.getByRole('textbox', { name: 'Field placeholder' }).fill('Test Placeholder');
     await page.getByRole('textbox', { name: 'Add text to the field' }).fill('Test Text');
 
-    await page
-      .getByTestId('field-advanced-settings-footer')
-      .getByRole('button', { name: 'Save' })
-      .click();
+    await page.getByTestId('field-advanced-settings-footer').getByRole('button', { name: 'Save' }).click();
 
     await triggerAutosave(page);
 
     await expect(async () => {
-      const retrievedFields = await getFieldsForDocument({
-        documentId: document.id,
-        userId: user.id,
-        teamId: team.id,
+      const retrievedFields = await getFieldsForEnvelope({
+        envelopeId: document.id,
       });
 
       expect(retrievedFields.length).toBe(2);
-      expect(retrievedFields[0].type).toBe('SIGNATURE');
-      expect(retrievedFields[1].type).toBe('TEXT');
+      const textField = retrievedFields.find((field) => field.type === 'TEXT');
+      const signatureField = retrievedFields.find((field) => field.type === 'SIGNATURE');
 
-      const textField = retrievedFields[1];
+      expect(signatureField).toBeDefined();
+      expect(textField).toBeDefined();
+
+      if (!signatureField || !textField) {
+        throw new Error('No signature or text field');
+      }
+
       expect(textField.fieldMeta).toBeDefined();
 
-      if (
-        textField.fieldMeta &&
-        typeof textField.fieldMeta === 'object' &&
-        'type' in textField.fieldMeta
-      ) {
+      if (textField.fieldMeta && typeof textField.fieldMeta === 'object' && 'type' in textField.fieldMeta) {
         expect(textField.fieldMeta.type).toBe('text');
         expect(textField.fieldMeta.label).toBe('Test Field');
         expect(textField.fieldMeta.placeholder).toBe('Test Placeholder');
@@ -291,3 +270,28 @@ test.describe('AutoSave Fields Step', () => {
     }).toPass();
   });
 });
+
+const getFieldsForEnvelope = async ({ envelopeId }: { envelopeId: string }) => {
+  const fields = await prisma.field.findMany({
+    where: {
+      envelope: {
+        id: envelopeId,
+      },
+    },
+    include: {
+      signature: true,
+      recipient: {
+        select: {
+          name: true,
+          email: true,
+          signingStatus: true,
+        },
+      },
+    },
+    orderBy: {
+      id: 'asc',
+    },
+  });
+
+  return fields;
+};

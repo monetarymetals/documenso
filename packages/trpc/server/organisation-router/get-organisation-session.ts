@@ -1,5 +1,7 @@
+import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
+import { formatDefaultEmailSender } from '@documenso/lib/constants/email';
 import { getHighestOrganisationRoleInGroup } from '@documenso/lib/utils/organisations';
-import { buildTeamWhereQuery, getHighestTeamRoleInGroup } from '@documenso/lib/utils/teams';
+import { buildTeamWhereQuery, extractDerivedTeamSettings, getHighestTeamRoleInGroup } from '@documenso/lib/utils/teams';
 import { prisma } from '@documenso/prisma';
 
 import { authenticatedProcedure } from '../trpc';
@@ -29,7 +31,17 @@ export const getOrganisationSession = async ({
       },
     },
     include: {
-      organisationClaim: true,
+      organisationClaim: {
+        include: {
+          emailTransport: {
+            select: {
+              fromName: true,
+              fromAddress: true,
+            },
+          },
+        },
+      },
+      organisationGlobalSettings: true,
       subscription: true,
       groups: {
         where: {
@@ -45,6 +57,8 @@ export const getOrganisationSession = async ({
       teams: {
         where: buildTeamWhereQuery({ teamId: undefined, userId }),
         include: {
+          teamGlobalSettings: true,
+          teamEmail: { select: { email: true } },
           teamGroups: {
             where: {
               organisationGroup: {
@@ -67,12 +81,22 @@ export const getOrganisationSession = async ({
   });
 
   return organisations.map((organisation) => {
+    const { organisationGlobalSettings } = organisation;
+
     return {
       ...organisation,
-      teams: organisation.teams.map((team) => ({
-        ...team,
-        currentTeamRole: getHighestTeamRoleInGroup(team.teamGroups),
-      })),
+      defaultEmailSender: formatDefaultEmailSender(organisation.organisationClaim.emailTransport),
+      teams: organisation.teams.map((team) => {
+        const derivedSettings = extractDerivedTeamSettings(organisationGlobalSettings, team.teamGlobalSettings);
+
+        return {
+          ...team,
+          currentTeamRole: getHighestTeamRoleInGroup(team.teamGroups),
+          preferences: {
+            aiFeaturesEnabled: IS_AI_FEATURES_CONFIGURED() && derivedSettings.aiFeaturesEnabled,
+          },
+        };
+      }),
       currentOrganisationRole: getHighestOrganisationRoleInGroup(organisation.groups),
     };
   });

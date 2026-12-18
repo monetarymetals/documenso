@@ -1,10 +1,13 @@
-import { DateTime } from 'luxon';
-
 import { kyselyPrisma, prisma, sql } from '@documenso/prisma';
 import { SubscriptionStatus, UserSecurityAuditLogType } from '@documenso/prisma/client';
+import { DateTime } from 'luxon';
 
 export const getUsersCount = async () => {
-  return await prisma.user.count();
+  return await prisma.user.count({
+    where: {
+      disabled: false,
+    },
+  });
 };
 
 export const getOrganisationsWithSubscriptionsCount = async () => {
@@ -32,12 +35,15 @@ type GetUserWithDocumentMonthlyGrowthQueryResult = Array<{
 export const getUserWithSignedDocumentMonthlyGrowth = async () => {
   const result = await prisma.$queryRaw<GetUserWithDocumentMonthlyGrowthQueryResult>`
       SELECT
-        DATE_TRUNC('month', "Document"."createdAt") AS "month",
-        COUNT(DISTINCT "Document"."userId") as "count",
-        COUNT(DISTINCT CASE WHEN "Document"."status" = 'COMPLETED' THEN "Document"."userId" END) as "signed_count"
-      FROM "Document"
-      INNER JOIN "Team" ON "Document"."teamId" = "Team"."id"
+        DATE_TRUNC('month', "Envelope"."createdAt") AS "month",
+        COUNT(DISTINCT "Envelope"."userId") as "count",
+        COUNT(DISTINCT CASE WHEN "Envelope"."status" = 'COMPLETED' THEN "Envelope"."userId" END) as "signed_count"
+      FROM "Envelope"
+      INNER JOIN "Team" ON "Envelope"."teamId" = "Team"."id"
       INNER JOIN "Organisation" ON "Team"."organisationId" = "Organisation"."id"
+      INNER JOIN "User" ON "Envelope"."userId" = "User"."id"
+      WHERE "Envelope"."type" = 'DOCUMENT'::"EnvelopeType"
+        AND "User"."disabled" = false
       GROUP BY "month"
       ORDER BY "month" DESC
       LIMIT 12
@@ -59,18 +65,20 @@ export type GetMonthlyActiveUsersResult = Array<{
 export const getMonthlyActiveUsers = async () => {
   const qb = kyselyPrisma.$kysely
     .selectFrom('UserSecurityAuditLog')
+    .innerJoin('User', 'User.id', 'UserSecurityAuditLog.userId')
     .select(({ fn }) => [
       fn<Date>('DATE_TRUNC', [sql.lit('MONTH'), 'UserSecurityAuditLog.createdAt']).as('month'),
-      fn.count('userId').distinct().as('count'),
+      fn.count('UserSecurityAuditLog.userId').distinct().as('count'),
       fn
-        .sum(fn.count('userId').distinct())
+        .sum(fn.count('UserSecurityAuditLog.userId').distinct())
         .over((ob) =>
           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/consistent-type-assertions
           ob.orderBy(fn('DATE_TRUNC', [sql.lit('MONTH'), 'UserSecurityAuditLog.createdAt']) as any),
         )
         .as('cume_count'),
     ])
-    .where(sql`type = ${UserSecurityAuditLogType.SIGN_IN}::"UserSecurityAuditLogType"`)
+    .where(() => sql`"UserSecurityAuditLog"."type" = ${UserSecurityAuditLogType.SIGN_IN}::"UserSecurityAuditLogType"`)
+    .where('User.disabled', '=', false)
     .groupBy(({ fn }) => fn('DATE_TRUNC', [sql.lit('MONTH'), 'UserSecurityAuditLog.createdAt']))
     .orderBy('month', 'desc')
     .limit(12);

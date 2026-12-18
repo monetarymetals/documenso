@@ -1,39 +1,41 @@
-import type { Subscription } from '@documenso/prisma/generated/zod/modelSchema/SubscriptionSchema';
+import { OrganisationType } from '@prisma/client';
 
 import { IS_BILLING_ENABLED } from '../constants/app';
-import { AppErrorCode } from '../errors/app-error';
-import { AppError } from '../errors/app-error';
-import type { StripeOrganisationCreateMetadata } from '../types/subscription';
+import { INTERNAL_CLAIM_ID, type TClaimFlags } from '../types/subscription';
 
-export const generateStripeOrganisationCreateMetadata = (
-  organisationName: string,
-  userId: number,
-) => {
-  const metadata: StripeOrganisationCreateMetadata = {
-    organisationName,
-    userId,
-  };
-
-  return {
-    organisationCreateData: JSON.stringify(metadata),
+type PendingPaymentOrganisation = {
+  type: OrganisationType;
+  subscription?: unknown;
+  organisationClaim: {
+    originalSubscriptionClaimId: string | null;
   };
 };
 
 /**
- * Throws an error if billing is enabled and no subscription is found.
+ * Whether the organisation was created ahead of a paid checkout and is still awaiting
+ * its first successful payment.
+ *
+ * Such organisations have no subscription row and still carry the copied "free" claim,
+ * and must be treated as restricted until the Stripe webhook sync activates them.
+ *
+ * Always returns false when billing is disabled (self-hosted).
  */
-export const validateIfSubscriptionIsRequired = (subscription?: Subscription | null) => {
-  const isBillingEnabled = IS_BILLING_ENABLED();
-
-  if (!isBillingEnabled) {
-    return;
+export const isOrganisationPendingPayment = (organisation: PendingPaymentOrganisation) => {
+  if (!IS_BILLING_ENABLED()) {
+    return false;
   }
 
-  if (isBillingEnabled && !subscription) {
-    throw new AppError(AppErrorCode.NOT_FOUND, {
-      message: 'Subscription not found',
-    });
+  if (organisation.type !== OrganisationType.ORGANISATION) {
+    return false;
   }
 
-  return subscription;
+  if (organisation.subscription) {
+    return false;
+  }
+
+  return organisation.organisationClaim.originalSubscriptionClaimId === INTERNAL_CLAIM_ID.FREE;
+};
+
+export const isEmbedSignaturePersistenceEnabled = (flags: TClaimFlags) => {
+  return !IS_BILLING_ENABLED() || flags.embedSigningWhiteLabel === true;
 };
