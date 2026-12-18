@@ -1,6 +1,6 @@
 # Monetary Metals Documenso v2 cutover
 
-**Staging is running v2.23.1 on ECS revision 19 with AI off.** It was deployed directly while the branch awaits review. See the [latest validation](#staging-redeploy-with-ai-off) and [original v1 upgrade](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
+**Staging is running v2.23.1 on ECS revision 20 with AI off.** It was deployed directly while the branch awaits review. See the [latest validation](#template-email-sender-on-staging) and [original v1 upgrade](#staging-rehearsal-on-18-december-2026). Do not redeploy the old staging branch against the migrated database. Production has not been changed.
 
 The rehearsal started at `868423b9f` (v1.12.7 plus MM changes). The target was [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
 
@@ -22,9 +22,24 @@ Staging revision 18 and production revision 14 both configured a task role and S
 
 [MM setup instructions](MM_DEV_README.md#mm-email-and-ai-settings) cover both SES and optional AI detection. AI requires an explicit opt-in as well as the project ID and key. Review data handling and test access with a synthetic document before enabling it for business use.
 
+## Template email sender on staging
+
+The default in **Settings → Notifications → Email Sender** was labelled Documenso even when MM supplied the From name and address. The v2 editor also skipped the organisation address query when the page supplied no list. The menu now displays the configured default and offers addresses on active organisation domains. The underlying default selection stays unset, so a later transport assignment changes the default automatically.
+
+For production, check the From name and address on an existing template after a fresh load. Test the intended transport against the SES simulator before assigning it. Creating an admin transport alone leaves the default unchanged. Check for spelling differences between the deployment sender and the transport, including hyphens. Use an organisation with email domains enabled to check the dropdown.
+
+Locally, a Playwright regression test reproduced the old label. After the fix, it checked the system sender, an assigned SES transport and selecting an address on an active domain. Remix typechecking passed. The Playwright workspace retained its 72 existing diagnostics.
+
+### Revision 20 checks on 18 December 2026
+
+- Deployed signed commit `462db2e84` directly with image `sha256:156a46569d45d4964dbc11ef25b7fa5a7b08b5e5531235fd027d816f69d3a673`. The ECS settings matched revision 19 apart from the image and revision metadata. The temporary build stack and S3 source were removed.
+- Verified encrypted RDS snapshot `documenso-staging-before-sender-20261218` at 100% with snapshot time 19:08:09 UTC. This recovery point already contains v2 and the SES enum. The isolated preflight task checked the certificate, SES, S3 and disabled AI. It found 174 completed migrations and zero unresolved failures. Startup reported no pending migrations.
+- Requested rollout at 19:16:59 UTC. Public health returned Service Unavailable at 19:18:14 and HTTP 503 at 19:18:18. The next probe succeeded at 19:18:22. These samples cannot establish the exact downtime. ECS reached steady state by 19:20:40 with the expected digest, one healthy task and zero failed tasks. Both revisions 19 and 20 had public errors during replacement despite the 100% minimum healthy setting. Allow for interruption and monitor the public endpoint independently of ECS during production cutover.
+- The synthetic account lacked the email domains feature. Ended its sessions and removed its local credentials, leaving the account and team in staging. In a separate signed-in browser tab, opened an existing staging template and expanded the menu. Its single selected option was `Monetary Metals <sign.noreply@monetary-dev.com>`. The unassigned SES transport has `sign.no-reply@monetary-dev.com` with a hyphen. Staging had no custom organisation addresses. No template edits, feature changes or routing changes were made. The assigned transport case was exercised locally only.
+
 ## Staging redeploy with AI off
 
-On 18 December 2026, MM deployed signed application commit `61d76e3f2` directly to staging as ECS revision 19. The image digest is `sha256:4a32447098c55d5056f961c0911dd30a796f6079ee2fd461e1f17bd1f4ee03cb`. Later test and documentation changes do not change the application. The temporary CodeBuild stack and source object were removed. The GitHub Actions and SST deployment path still needs review.
+On 18 December 2026, MM deployed signed application commit `61d76e3f2` directly to staging as ECS revision 19. The image digest is `sha256:4a32447098c55d5056f961c0911dd30a796f6079ee2fd461e1f17bd1f4ee03cb`. The temporary CodeBuild stack and source object were removed. The GitHub Actions and SST deployment path still needs review.
 
 ### Rollout
 

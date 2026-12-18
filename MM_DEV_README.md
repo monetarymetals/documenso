@@ -41,6 +41,8 @@ For a separate sender, go to **Admin → Email Transports → Add transport** an
 
 Use **Send test** with `success@simulator.amazonses.com` before assigning the transport to an organisation or subscription claim. Check for SES acceptance. Clearing the claim restores the system mailer. Custom-domain senders continue to use the system mailer.
 
+In **Settings → Notifications → Email Sender**, the default shows the From name and address of the transport assigned to the organisation. Without an assignment it shows the system sender. The default follows future changes to that assignment. Creating an admin transport alone leaves the menu unchanged. Extra options come from organisation addresses on active email domains. The menu requires the email domains feature. Verifying a domain in AWS SES alone does not add an option.
+
 ### Optional AI recipient and field detection
 
 AI is hidden by default across settings, admin details, the editor and embeds. Both detection endpoints require an explicit deployment opt-in, a project ID, a key and the team's effective AI preference. Saved preferences survive disabling the deployment switch. Documenso v2.23.1 uses one Google Vertex API key per deployment. Teams can opt in or inherit an organisation preference. They do not supply individual keys. Both detectors request `gemini-3-flash-preview`. Check model access with a synthetic draft before enabling this on business documents.
