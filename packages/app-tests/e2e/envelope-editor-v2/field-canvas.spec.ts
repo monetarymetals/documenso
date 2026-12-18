@@ -35,6 +35,209 @@ const setup = async (page: Page) => {
   return { canvas, count, saved };
 };
 
+test('Field rules follow a multi-selection and keep individual requirements when sharing visibility', async ({
+  page,
+}) => {
+  const { canvas, saved } = await setup(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const choose = async (name: string, option: string) => {
+    await combo(name).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  const middle = { x: 160, y: 250 };
+  const bottom = { x: 160, y: 360 };
+  await placeFieldOnCanvas(page, 'Text', middle);
+  await page.getByTestId('field-form-required').check();
+  await expect.poll(async () => (await saved())[1]?.fieldMeta?.required).toBe(true);
+  await placeFieldOnCanvas(page, 'Text', bottom);
+  await page.getByTestId('field-form-required').uncheck();
+  await canvas.click({ position: middle, modifiers: ['Shift'] });
+  await button('Field rules').click();
+  const heading = page.getByRole('heading', { name: '2 fields selected' });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Mixed requirements')).toBeVisible();
+  await button('Edit Visibility').click();
+  await expect(combo('Visibility')).toHaveText('Keep as is');
+  await expect(button('Apply to 2 fields')).toBeDisabled();
+  await choose('Visibility', 'Show when');
+  const section = combo('Shared section');
+  await section.click();
+  const search = page.getByPlaceholder('Find or create a section');
+  await search.fill('Owners');
+  await page.getByRole('option', { name: 'Create “Owners”' }).click();
+  await expect(section).toHaveText('Owners');
+  await button('Pick on canvas').click();
+  await canvas.click({ position: { x: 160, y: 140 } });
+  await choose('Comparison', 'has a value');
+  await button('Apply to 2 fields').click();
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Owners', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await saved())
+        .slice(1)
+        .map((f) => [
+          f.fieldMeta?.conditions?.section,
+          f.fieldMeta?.conditions?.show?.groups[0].tests[0].op,
+          Boolean(f.fieldMeta?.required),
+        ]),
+    )
+    .toEqual([
+      ['Owners', 'filled', true],
+      ['Owners', 'filled', false],
+    ]);
+  await button('Edit Requirement').click();
+  await expect(combo('Requirement')).toHaveText('Keep as is');
+  await button('Cancel').click();
+  await canvas.click({ position: bottom });
+  await expect(heading).toHaveCount(0);
+  await button('Edit Visibility').click();
+  await expect(button('Apply to 2 fields')).toBeVisible();
+  await section.click();
+  await page.getByRole('option', { name: 'No shared section' }).click();
+  await expect(button('Apply rules')).toBeVisible();
+  await section.click();
+  await search.fill('own');
+  await page.getByRole('option', { name: 'Owners', exact: true }).click();
+  await expect(button('Apply to 2 fields')).toBeVisible();
+  await choose('Visibility', 'Always visible');
+  await expect(button('Apply rules')).toBeVisible();
+  await button('Apply rules').click();
+  await canvas.click({ position: middle, modifiers: ['Shift'] });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Mixed visibility rules')).toBeVisible();
+  await button('Edit Visibility').click();
+  await choose('Visibility', 'Show when');
+  await expect(section).toHaveText('No shared section');
+  await button('Cancel').click();
+  await button('All rules').click();
+  await expect(heading).toHaveCount(0);
+  await expect.poll(() => getKonvaTransformerNodeCountForPage(page, 1)).toBe(0);
+});
+
+test('Rule-aware settings explain each restriction and link to its editor', async ({ page }) => {
+  const { canvas, saved } = await setup(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const combo = (name: string) => page.getByRole('combobox', { name, exact: true });
+  const choose = async (name: string, option: string) => {
+    await combo(name).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  const required = page.getByTestId('field-form-required');
+  const readOnly = page.getByTestId('field-form-readOnly');
+  await expect(required).toBeEnabled();
+  await expect(readOnly).toBeEnabled();
+  await placeFieldOnCanvas(page, 'Text', { x: 175, y: 280 });
+  await button('Field rules').click();
+  await button('Edit Visibility').click();
+  await choose('Visibility', 'Show when');
+  await button('Pick on canvas').click();
+  await canvas.click({ position: { x: 160, y: 140 } });
+  await choose('Comparison', 'has a value');
+  await button('Apply rules').click();
+  await button('Close field rules').click();
+  await expect(required).toHaveAccessibleName('Required when visible');
+  await expect(required).toBeEnabled();
+  await expect(readOnly).toBeDisabled();
+  await expect(readOnly).toHaveAccessibleDescription(/visibility rule/i);
+  await required.check();
+  await expect.poll(async () => (await saved())[1]?.fieldMeta?.required).toBe(true);
+  await button('Change when this field appears').click();
+  await expect(combo('Visibility')).toHaveText('Show when');
+  await button('Cancel').click();
+  await button('Field rules').click();
+  await button('Edit Requirement').click();
+  await choose('Requirement', 'Require when');
+  await button('Pick on canvas').click();
+  await canvas.click({ position: { x: 160, y: 140 } });
+  await choose('Comparison', 'has a value');
+  await button('Apply rules').click();
+  await button('Close field rules').click();
+  await expect(required).toHaveCount(0);
+  await expect(page.getByText('Conditionally required', { exact: true })).toBeVisible();
+  await expect(button('Change when signers must answer')).toBeVisible();
+  await expect(readOnly).toBeDisabled();
+  await expect(readOnly).toHaveAccessibleDescription(/visibility rule.*requirement rule/i);
+  await button('visibility rule').click();
+  await choose('Visibility', 'Always visible');
+  await button('Apply rules').click();
+  await expect(required).toHaveCount(0);
+  await expect(readOnly).toBeDisabled();
+  await expect(readOnly).toHaveAccessibleDescription(/requirement rule/i);
+  await expect(button('visibility rule')).toHaveCount(0);
+  await button('requirement rule').click();
+  await expect(combo('Requirement')).toHaveText('Require when');
+  await choose('Requirement', 'Required when visible');
+  await button('Apply rules').click();
+  await expect(required).toBeChecked();
+  await expect(readOnly).toBeEnabled();
+  await expect(required).toHaveAccessibleName('Required Field');
+  await expect.poll(async () => (await saved())[1]?.fieldMeta?.required).toBe(true);
+});
+
+test('Field rules distinguish the selected field from fields it controls after reload', async ({ page }) => {
+  const { canvas, saved } = await setup(page);
+  const choose = async (name: string, option: string) => {
+    await page.getByRole('combobox', { name, exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+  };
+  const addRule = async (name: string, y: number, sourceY: number) => {
+    await placeFieldOnCanvas(page, 'Text', { x: 160, y });
+    await page.getByRole('button', { name: 'Field rules', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit Visibility' }).click();
+    await expect(page.getByRole('combobox', { name: 'Requirement' })).toHaveCount(0);
+    await page.getByLabel('Field name for rules').fill(name);
+    await choose('Visibility', 'Show when');
+    await page.getByRole('button', { name: 'Pick on canvas' }).click();
+    await canvas.click({ position: { x: 160, y: sourceY } });
+    await choose('Comparison', 'has a value');
+    await page.getByRole('button', { name: 'Apply rules' }).click();
+    await page.getByRole('button', { name: 'Close field rules' }).click();
+  };
+  await addRule('Owner', 250, 140);
+  await addRule('Address', 360, 250);
+  await expect.poll(async () => (await saved()).filter((f) => f.fieldMeta?.conditions?.show)).toHaveLength(2);
+  await page.reload();
+  await canvas.click({ position: { x: 160, y: 140 } });
+  await expect(page.getByRole('img', { name: 'Rules configured' })).toBeVisible();
+  await page.getByRole('button', { name: 'Field rules', exact: true }).click();
+  const owner = page.getByRole('button', { name: /Owner p\. 1/ });
+  const address = page.getByRole('button', { name: /Address p\. 1/ });
+  await expect(address).toHaveCount(0);
+  await owner.click();
+  await expect(address).toBeVisible();
+  await address.click();
+  await expect(page.getByRole('heading', { name: 'p. 1 · Address' })).toBeVisible();
+  await page.getByRole('button', { name: 'Owner', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'p. 1 · Owner' })).toBeVisible();
+  await canvas.click({ position: { x: 160, y: 360 } });
+  await expect(page.getByText('Controls other fields (0)')).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Requirement' }).click();
+  await expect(page.getByLabel('Field name for rules')).toHaveValue('Address');
+  await expect(page.getByRole('combobox', { name: 'Visibility' })).toHaveCount(0);
+  await choose('Requirement', 'Required when visible');
+  await page.getByRole('button', { name: 'Apply rules' }).click();
+  const requirement = page.locator('section').filter({ has: page.getByRole('button', { name: 'Edit Requirement' }) });
+  await expect(requirement.getByText('Required when visible', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await saved()).find((f) => f.fieldMeta?.conditions?.name === 'Address')?.fieldMeta?.required)
+    .toBe(true);
+  await page.getByRole('button', { name: 'Control another field' }).click();
+  await choose('Action', 'Require when');
+  await canvas.click({ position: { x: 160, y: 140 } });
+  await expect(page.getByRole('combobox', { name: 'Source field' })).toHaveText(/Address/);
+  await choose('Comparison', 'has a value');
+  await page.getByRole('button', { name: 'Apply rules' }).click();
+  await expect(page.getByText('Controls other fields (1)')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Owner', exact: true })).toBeVisible();
+  await expect.poll(async () => (await saved()).filter((f) => f.fieldMeta?.conditions?.require)).toHaveLength(1);
+  await page.getByRole('button', { name: 'All rules' }).click();
+  await expect(address).toBeVisible();
+  await page.getByRole('button', { name: 'Owner', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'p. 1 · Owner' })).toBeVisible();
+});
+
 test('Alt and Shift copy a linked field in a straight line and repeat its spacing after save', async ({ page }) => {
   const { canvas, count, saved } = await setup(page);
   const groupId = await createFieldSettingsGroup(page);

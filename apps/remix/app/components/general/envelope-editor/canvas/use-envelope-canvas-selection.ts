@@ -167,11 +167,17 @@ export const useEnvelopeCanvasSelection = ({ getTransformerConfig, onChange }: U
       ignoreStroke: true,
       flipEnabled: false,
       anchorStyleFunc: (anchor) => {
-        // The stage is scaled to the page, so the hit area is divided by that
-        // scale to stay a constant size on screen.
         const stageScale = layer.getStage()?.scaleX() ?? 1;
+        const hitWidth = TRANSFORMER_ANCHOR_HIT_STROKE_PX / stageScale;
+        const box = anchor.getParent();
+        if (!box || anchor.hasName('rotater')) {
+          anchor.hitStrokeWidth(hitWidth);
+          return;
+        }
 
-        anchor.hitStrokeWidth(TRANSFORMER_ANCHOR_HIT_STROKE_PX / stageScale);
+        const shortestSide = Math.min(box.width(), box.height());
+        const maxStroke = Math.max(0, shortestSide / 2 - anchor.width());
+        anchor.hitStrokeWidth(Math.min(hitWidth, maxStroke));
       },
       boundBoxFunc: (oldBox, newBox) => {
         // Boxes are in absolute stage coordinates and the stage is the page.

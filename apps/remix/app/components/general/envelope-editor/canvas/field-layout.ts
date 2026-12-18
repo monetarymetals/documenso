@@ -1,11 +1,11 @@
-import type { TLocalField } from '@documenso/lib/client-only/hooks/use-editor-fields';
+import type { CanvasItem } from './canvas-item';
 
 export type Offset = { x: number; y: number };
 export type Axis = keyof Offset;
 export type Alignment = 'start' | 'center' | 'end' | 'distribute';
 type Interval = { start: number; end: number };
 
-const interval = (field: TLocalField, axis: Axis): Interval =>
+const interval = (field: CanvasItem, axis: Axis): Interval =>
   axis === 'x'
     ? { start: field.positionX, end: field.positionX + field.width }
     : { start: field.positionY, end: field.positionY + field.height };
@@ -17,7 +17,7 @@ const extent = (items: Interval[]) => ({
 
 const midpoint = ({ start, end }: Interval) => (start + end) / 2;
 
-export const layoutFields = (fields: TLocalField[], axis: Axis, alignment: Alignment) => {
+export const layoutItems = (fields: CanvasItem[], axis: Axis, alignment: Alignment) => {
   const sorted = fields
     .map((field) => ({ ...interval(field, axis), formId: field.formId }))
     .sort((a, b) => a.start - b.start);
@@ -35,7 +35,7 @@ export const layoutFields = (fields: TLocalField[], axis: Axis, alignment: Align
   });
 };
 
-export const boundOffset = (fields: TLocalField[], offset: Offset): Offset => {
+export const boundOffset = (fields: CanvasItem[], offset: Offset): Offset => {
   const bound = (axis: Axis) => {
     const box = extent(fields.map((field) => interval(field, axis)));
     return Math.max(-box.start, Math.min(100 - box.end, offset[axis]));
@@ -43,7 +43,7 @@ export const boundOffset = (fields: TLocalField[], offset: Offset): Offset => {
   return { x: bound('x'), y: bound('y') };
 };
 
-export const translateFields = (fields: TLocalField[], offset: Offset) =>
+export const translateItems = (fields: CanvasItem[], offset: Offset) =>
   fields.map((field) => ({
     ...field,
     positionX: field.positionX + offset.x,
@@ -51,8 +51,8 @@ export const translateFields = (fields: TLocalField[], offset: Offset) =>
   }));
 
 export const snapAxis = (
-  fields: TLocalField[],
-  others: TLocalField[],
+  fields: CanvasItem[],
+  others: CanvasItem[],
   axis: Axis,
   movement: Offset,
   tolerance: number,

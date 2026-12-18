@@ -9,10 +9,9 @@ import type { TEditorEnvelope } from '@documenso/lib/types/envelope-editor';
 import { getLocalContentOrderId, getNextContentZIndex, isContentOnTop } from '@documenso/lib/utils/envelope-content';
 import type { PercentageBox } from '@documenso/lib/utils/geometry';
 import { clampPercentage, FIVE_DECIMAL_PLACES, roundTo } from '@documenso/lib/utils/geometry';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
-import { EDITOR_DUPLICATE_ITEM_OFFSET } from '../../constants/envelope-editor';
 import { createLocalFormId, useEditorFormArray } from './use-editor-form-array';
 
 export const ZLocalContentSchema = z.object({
@@ -57,7 +56,9 @@ type UseEditorContentsResponse = {
    */
   patchContentMeta: (formId: string, patch: Partial<TEnvelopeContentMeta>) => void;
 
-  duplicateContent: (content: TLocalContent) => TLocalContent;
+  placeContents: (items: TLocalContent[], copy: boolean) => TLocalContent[];
+  undo: () => void;
+  redo: () => void;
 
   getContentByFormId: (formId: string) => TLocalContent | undefined;
 
@@ -82,6 +83,29 @@ export const useEditorContents = ({
     }),
     onChange: handleContentsUpdate,
   });
+
+  const undoStack = useRef<TLocalContent[][]>([]);
+  const redoStack = useRef<TLocalContent[][]>([]);
+  const record = useCallback(() => {
+    undoStack.current.push([...contentsArray.getItems()]);
+    if (undoStack.current.length > 50) {
+      undoStack.current.shift();
+    }
+    redoStack.current = [];
+  }, [contentsArray.getItems]);
+
+  const restore = (from: TLocalContent[][], to: TLocalContent[][]) => {
+    const snapshot = from.pop();
+    if (!snapshot) {
+      return;
+    }
+    const current = contentsArray.getItems();
+    const live = new Map(current.map((item) => [item.formId, item]));
+    to.push([...current]);
+    contentsArray.setSelected(null);
+    contentsArray.replaceItems(snapshot.map((item) => ({ ...item, id: live.get(item.formId)?.id })));
+    contentsArray.triggerChange();
+  };
 
   const getPageSiblings = (content: Pick<TLocalContent, 'envelopeItemId' | 'contentMeta'>, excludeFormId?: string) =>
     contentsArray
@@ -108,12 +132,13 @@ export const useEditorContents = ({
         },
       };
 
+      record();
       contentsArray.appendItems([content]);
       contentsArray.setSelected(content.formId, true);
 
       return content;
     },
-    [contentsArray.appendItems, contentsArray.setSelected],
+    [contentsArray.appendItems, contentsArray.setSelected, record],
   );
 
   /**
@@ -152,12 +177,13 @@ export const useEditorContents = ({
   const updateContentByFormId = useCallback(
     (formId: string, updates: Partial<TLocalContent>) => {
       contentsArray.updateByFormId(formId, (content) => {
+        record();
         const updated = { ...content, ...updates };
 
         return { ...updated, contentMeta: restrictContentMetaPosValues(updated.contentMeta) };
       });
     },
-    [contentsArray.updateByFormId],
+    [contentsArray.updateByFormId, record],
   );
 
   const patchContentMeta = useCallback(
@@ -177,24 +203,44 @@ export const useEditorContents = ({
     [contentsArray.findItem, updateContentByFormId],
   );
 
-  const duplicateContent = useCallback(
-    (content: TLocalContent): TLocalContent => {
-      const newContent: TLocalContent = {
-        ...structuredClone(content),
-        id: undefined,
-        formId: createLocalFormId(),
-        contentMeta: {
-          ...restrictContentMetaPosValues(offsetContentMetaPosValues(content.contentMeta)),
-          zIndex: getTopZIndex(content),
-        },
-      };
+  const placeContents = (items: TLocalContent[], copy: boolean) => {
+    const current = contentsArray.getItems();
+    const live = new Map(current.map((item) => [item.formId, item]));
+    if (!items.length || (!copy && items.some((item) => !live.has(item.formId)))) {
+      return [];
+    }
 
-      contentsArray.appendItems([newContent]);
-
-      return newContent;
-    },
-    [contentsArray.appendItems],
-  );
+    const placed: TLocalContent[] = [];
+    for (const item of items) {
+      const original = live.get(item.formId);
+      const meta = restrictContentMetaPosValues(item.contentMeta);
+      const newLayer =
+        copy || original?.contentMeta.page !== meta.page || original.envelopeItemId !== item.envelopeItemId;
+      const zIndex = newLayer
+        ? getNextContentZIndex(
+            [
+              ...getPageSiblings(item),
+              ...placed.filter(
+                (other) => other.envelopeItemId === item.envelopeItemId && other.contentMeta.page === meta.page,
+              ),
+            ].map((sibling) => sibling.contentMeta.zIndex),
+          )
+        : original.contentMeta.zIndex;
+      placed.push({
+        ...(copy ? { ...item, id: undefined, formId: createLocalFormId() } : { ...item, ...original }),
+        contentMeta: { ...meta, zIndex },
+      });
+    }
+    record();
+    if (copy) {
+      contentsArray.appendItems(placed);
+    } else {
+      const changes = new Map(placed.map((item) => [item.formId, item]));
+      contentsArray.replaceItems(current.map((item) => changes.get(item.formId) ?? item));
+      contentsArray.triggerChange();
+    }
+    return placed;
+  };
 
   const bringContentToFront = useCallback(
     (formId: string) => {
@@ -224,10 +270,17 @@ export const useEditorContents = ({
 
     addContent,
     setContentPersistedIds,
-    removeContentsByFormId: contentsArray.removeByFormId,
+    removeContentsByFormId: (formIds) => {
+      if (formIds.length) {
+        record();
+        contentsArray.removeByFormId(formIds);
+      }
+    },
     updateContentByFormId,
     patchContentMeta,
-    duplicateContent,
+    placeContents,
+    undo: () => restore(undoStack.current, redoStack.current),
+    redo: () => restore(redoStack.current, undoStack.current),
 
     getContentByFormId: contentsArray.findItem,
     bringContentToFront,
@@ -235,7 +288,11 @@ export const useEditorContents = ({
     selectedContent: contentsArray.selectedItem,
     setSelectedContent: contentsArray.setSelected,
 
-    resetForm: contentsArray.resetForm,
+    resetForm: (contents) => {
+      undoStack.current = [];
+      redoStack.current = [];
+      contentsArray.resetForm(contents);
+    },
   };
 };
 
@@ -306,21 +363,4 @@ const restrictBoxToPage = <T extends Exclude<TEnvelopeContentMeta, { type: Envel
     positionX: Math.min(clamped.positionX, roundTo(100 - clamped.width, FIVE_DECIMAL_PLACES)),
     positionY: Math.min(clamped.positionY, roundTo(100 - clamped.height, FIVE_DECIMAL_PLACES)),
   };
-};
-
-const offsetContentMetaPosValues = (
-  contentMeta: TEnvelopeContentMeta,
-  offset = EDITOR_DUPLICATE_ITEM_OFFSET,
-): TEnvelopeContentMeta => {
-  return match(contentMeta)
-    .with({ type: EnvelopeContentType.LINE }, (meta) => ({
-      ...meta,
-      y1: meta.y1 + offset,
-      y2: meta.y2 + offset,
-    }))
-    .otherwise((meta) => ({
-      ...meta,
-      positionX: meta.positionX + offset,
-      positionY: meta.positionY + offset,
-    }));
 };

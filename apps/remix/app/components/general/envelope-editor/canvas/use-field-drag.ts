@@ -1,36 +1,39 @@
-import type { TLocalField } from '@documenso/lib/client-only/hooks/use-editor-fields';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { layoutOptions } from '@documenso/lib/universal/field-renderer/option-layout';
 import Konva from 'konva';
 import { type MouseEvent, useEffect, useRef } from 'react';
+import { type CanvasItem, isContentItem } from './canvas-item';
 import type { EnvelopeCanvas } from './envelope-canvas-types';
+import { ENVELOPE_CANVAS_GROUP_NAMES, type EnvelopeCanvasSelectionKind } from './envelope-canvas-types';
 import { type DropPage, useCanvasSession } from './field-canvas-provider';
-import { boundOffset, type Offset, snapAxis, translateFields } from './field-layout';
+import { boundOffset, type Offset, snapAxis, translateItems } from './field-layout';
 import type { EnvelopeCanvasSelectionApi } from './use-envelope-canvas-selection';
 
-export const getFieldAt = (canvas: EnvelopeCanvas, event: MouseEvent) => {
+export const getItemAt = (canvas: EnvelopeCanvas, event: MouseEvent, kind: EnvelopeCanvasSelectionKind) => {
   const stage = canvas.stage.current;
   if (!stage) {
     return;
   }
   stage.setPointersPositions(event.nativeEvent);
   const point = stage.getPointerPosition();
-  const node = point && stage.getIntersection(point)?.findAncestor('.field-group', true);
+  const node = point && stage.getIntersection(point)?.findAncestor(`.${ENVELOPE_CANVAS_GROUP_NAMES[kind]}`, true);
   return node instanceof Konva.Group && node.draggable() ? node : undefined;
 };
 
 type DragOptions = {
   canvas: EnvelopeCanvas;
   selection: EnvelopeCanvasSelectionApi;
-  pageFields: TLocalField[];
-  commit: (fields: TLocalField[], offset: Offset, copy: boolean) => void;
+  kind: EnvelopeCanvasSelectionKind;
+  pageItems: CanvasItem[];
+  commit: (items: CanvasItem[], offset: Offset, copy: boolean) => void;
 };
 
-export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOptions) => {
+export const useCanvasDrag = ({ canvas, selection, kind, pageItems, commit }: DragOptions) => {
   const session = useCanvasSession();
   const { editorFields } = useCurrentEnvelopeEditor();
+  const selected = kind === 'field' ? selection.fieldGroups : selection.contentGroups;
   const cancel = useRef<(() => void) | null>(null);
-  useEffect(() => () => cancel.current?.(), [canvas.scale, canvas.pageNumber]);
+  useEffect(() => () => cancel.current?.(), [canvas.scale, canvas.pageNumber, kind]);
 
   return (event: MouseEvent, target: Konva.Group) => {
     const layer = canvas.pageLayer.current;
@@ -39,17 +42,17 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
     }
     event.stopPropagation();
     event.preventDefault();
-    const groups = selection.isSelected(target) ? selection.fieldGroups : [target];
+    const groups = selection.isSelected(target) ? selected : [target];
     const ids = new Set(groups.map((group) => group.id()));
-    const fields = pageFields.filter((field) => ids.has(field.formId));
-    if (!fields.length || groups.some((group) => !group.draggable())) {
+    const items = pageItems.filter((field) => ids.has(field.formId));
+    if (!items.length || groups.some((group) => !group.draggable())) {
       return;
     }
 
-    const field = fields[0];
-    const meta = field.fieldMeta;
+    const field = items[0];
+    const meta = isContentItem(field) ? null : field.fieldMeta;
     const freeform =
-      fields.length === 1 && (meta?.type === 'radio' || meta?.type === 'checkbox') && meta.optionLayout?.freeform
+      items.length === 1 && (meta?.type === 'radio' || meta?.type === 'checkbox') && meta.optionLayout?.freeform
         ? meta
         : null;
     const point = canvas.stage.current?.getPointerPosition();
@@ -58,7 +61,7 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
     let option: Konva.Group | undefined;
     let origin: Offset | undefined;
     let movingOption = false;
-    const others = pageFields.filter((field) => !ids.has(field.formId));
+    const others = pageItems.filter((field) => !ids.has(field.formId));
     const { width, height } = canvas.unscaledViewport;
     const { scale } = canvas;
     const start = { x: event.clientX, y: event.clientY };
@@ -111,14 +114,12 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
           origin = option?.position();
         }
         if (!selection.isSelected(target)) {
-          selection.select('field', [target]);
+          selection.select(kind, [target]);
         }
         selection.setIsTransforming(true);
-        for (const { group, x, y } of origins) {
-          const rect = group.getClientRect({ relativeTo: layer, skipShadow: true, skipStroke: true });
-          ghosts.add(
-            new Konva.Image({ image: group.toCanvas({ pixelRatio: 1 }), x, y, width: rect.width, height: rect.height }),
-          );
+        for (const { group } of origins) {
+          const rect = group.getClientRect({ relativeTo: layer });
+          ghosts.add(new Konva.Image({ image: group.toCanvas({ pixelRatio: 1 }), ...rect }));
         }
         layer.add(preview);
       }
@@ -158,7 +159,7 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
         }
         const rect = hovered.getBoundingClientRect();
         const target = destination.canvas.unscaledViewport;
-        offset = boundOffset(fields, {
+        offset = boundOffset(items, {
           x: modifiers.shiftKey ? 0 : 100 * ((pointer.x - rect.left) / rect.width - grab.x),
           y: 100 * ((pointer.y - rect.top) / rect.height - grab.y),
         });
@@ -176,11 +177,11 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
       }
       preview.moveTo(layer);
       preview.setAttrs({ visible: true, x: 0, y: 0, scaleX: 1, scaleY: 1, opacity: 1 });
-      const targets = modifiers.altKey ? pageFields : others;
+      const targets = modifiers.altKey ? pageItems : others;
       const movement = { x: lockX ? 0 : (100 * dx) / (width * scale), y: lockY ? 0 : (100 * dy) / (height * scale) };
-      const x = lockX ? { delta: 0, guides: [] } : snapAxis(fields, targets, 'x', movement, 400 / (width * scale));
-      const y = lockY ? { delta: 0, guides: [] } : snapAxis(fields, targets, 'y', movement, 400 / (height * scale));
-      offset = boundOffset(fields, { x: x.delta, y: y.delta });
+      const x = lockX ? { delta: 0, guides: [] } : snapAxis(items, targets, 'x', movement, 400 / (width * scale));
+      const y = lockY ? { delta: 0, guides: [] } : snapAxis(items, targets, 'y', movement, 400 / (height * scale));
+      offset = boundOffset(items, { x: x.delta, y: y.delta });
       ghosts.visible(modifiers.altKey);
       const draw = (lines: number[], vertical: boolean) => {
         for (const line of lines) {
@@ -258,11 +259,11 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
         finish();
         if (!dragging) {
           if (e.shiftKey) {
-            selection.toggle('field', target);
+            selection.toggle(kind, target);
           } else {
-            selection.select('field', [target]);
+            selection.select(kind, [target]);
           }
-        } else if (movingOption && freeform && option) {
+        } else if (!isContentItem(field) && movingOption && freeform && option) {
           if (valid) {
             const updates = layoutOptions(field, freeform, canvas.unscaledViewport, {
               index: Number(option.getAttr('optionIndex')),
@@ -274,11 +275,11 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
           const page = destination.canvas.pageNumber;
           selection.clear();
           destination.receive(
-            translateFields(fields, offset).map((field) => ({ ...field, page })),
+            translateItems(items, offset).map((field) => ({ ...field, page })),
             e.altKey,
           );
         } else if (valid && (offset.x || offset.y)) {
-          commit(fields, offset, e.altKey);
+          commit(items, offset, e.altKey);
         }
       },
       options,

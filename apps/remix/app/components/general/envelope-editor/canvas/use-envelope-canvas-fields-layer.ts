@@ -20,6 +20,7 @@ import type { FieldType } from '@prisma/client';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFieldRules } from '../field-rules-provider';
 
 import type { EnvelopeCanvas, EnvelopeCanvasBox } from './envelope-canvas-types';
 import { ENVELOPE_CANVAS_GROUP_NAMES } from './envelope-canvas-types';
@@ -60,12 +61,13 @@ export const useEnvelopeCanvasFieldsLayer = ({
   const pendingSelection = useRef<string[]>([]);
   const pending = useEnvelopeCanvasPendingCreation({ canvas, nodeName: PENDING_FIELD_NODE_NAME });
 
+  const preview = useFieldRules()?.preview;
   const localPageFields = useMemo(
     () =>
-      editorFields.localFields.filter(
+      (preview ?? editorFields.localFields).filter(
         (field) => field.page === pageNumber && field.envelopeItemId === currentEnvelopeItem?.id,
       ),
-    [editorFields.localFields, pageNumber, currentEnvelopeItem?.id],
+    [preview, editorFields.localFields, pageNumber, currentEnvelopeItem?.id],
   );
 
   const isOnPage = (formId: string) => localPageFields.some((field) => field.formId === formId);
@@ -239,6 +241,7 @@ export const useEnvelopeCanvasFieldsLayer = ({
       return;
     }
 
+    const sample = preview?.find((f) => f.formId === field.formId);
     const isMuted = fieldsVisibility === 'muted';
 
     const recipient = envelope.recipients.find((r) => r.id === field.recipientId);
@@ -252,18 +255,22 @@ export const useEnvelopeCanvasFieldsLayer = ({
       field: {
         renderId: field.formId,
         ...field,
-        customText: '',
-        inserted: false,
+        customText: sample?.customText ?? '',
+        inserted: sample?.inserted ?? false,
         fieldMeta: field.fieldMeta,
       },
       translations: getClientSideFieldTranslations(i18n),
       pageWidth: unscaledViewport.width,
       pageHeight: unscaledViewport.height,
       color: isMuted ? 'readOnly' : getRecipientColorKey(field.recipientId),
-      editable: isFieldEditable,
-      mode: 'edit',
+      editable: isFieldEditable && !preview,
+      mode: preview ? 'sign' : 'edit',
     });
 
+    if (preview) {
+      fieldGroup.off('click dragend transformend');
+      return;
+    }
     syncOverlapHighlight(fieldGroup, overlappingFieldFormIds.has(field.formId));
 
     syncFieldGroupHighlight(fieldGroup, groupHighlightLevelsRef.current.get(field.formId) ?? null, {

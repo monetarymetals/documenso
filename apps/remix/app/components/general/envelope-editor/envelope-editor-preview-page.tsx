@@ -6,6 +6,7 @@ import {
 import { PDF_VIEWER_ERROR_MESSAGES } from '@documenso/lib/constants/pdf-viewer-i18n';
 import { ZFieldAndMetaSchema } from '@documenso/lib/types/field-meta';
 import { extractFieldInsertionValues } from '@documenso/lib/utils/envelope-signing';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { toCheckboxCustomText } from '@documenso/lib/utils/fields';
 import { extractFullInitials } from '@documenso/lib/utils/recipient-formatter';
 import { AnimateGenericFadeInOut } from '@documenso/ui/components/animate/animate-generic-fade-in-out';
@@ -48,7 +49,7 @@ export const EnvelopeEditorPreviewPage = () => {
     }
 
     const faker = fakerInstance;
-    return fields.map((field) => {
+    const examples = fields.map((field) => {
       const fieldMeta = ZFieldAndMetaSchema.parse(field);
 
       const recipient = envelope.recipients.find((recipient) => recipient.id === field.recipientId);
@@ -198,6 +199,7 @@ export const EnvelopeEditorPreviewPage = () => {
           .exhaustive(),
       };
     });
+    return effectiveFields(examples);
   }, [fields, envelope, envelope.recipients, envelope.documentMeta, fakerInstance]);
 
   /**

@@ -5,6 +5,7 @@ import { addRejectionStampToPdf } from '@documenso/lib/server-only/pdf/add-rejec
 import { generateAuditLogPdf } from '@documenso/lib/server-only/pdf/generate-audit-log-pdf';
 import { generateCertificatePdf } from '@documenso/lib/server-only/pdf/generate-certificate-pdf';
 import { getLastPageDimensions } from '@documenso/lib/server-only/pdf/get-page-size';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
 import { signPdf } from '@documenso/signing';
 import { PDF } from '@libpdf/core';
@@ -107,7 +108,7 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
 
     let { envelopeItems } = envelope;
 
-    const fields = envelope.fields;
+    const fields = effectiveFields(envelope.fields);
 
     if (envelopeItems.length < 1) {
       throw new Error(`Document ${envelope.id} has no envelope items`);
@@ -218,7 +219,7 @@ export const run = async ({ payload, io }: { payload: TSealDocumentJobDefinition
         throw new Error(`Envelope item fields not found for envelope item ${envelopeItem.id}`);
       }
 
-      const envelopeItemFields = originalEnvelopeItem.field;
+      const envelopeItemFields = fields.filter((field) => field.envelopeItemId === originalEnvelopeItem.id);
 
       // Contents are inserted into the PDF when the envelope is sent, so the
       // current bytes already carry them and must not be drawn again. Only a

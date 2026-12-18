@@ -13,18 +13,10 @@ import {
 } from '@documenso/lib/universal/konva/transformer';
 import { canContentBeChanged } from '@documenso/lib/utils/envelope';
 import { resolveEnvelopeContentLimits } from '@documenso/lib/utils/envelope-content';
-import { useLingui } from '@lingui/react/macro';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { CopyPlusIcon, TrashIcon } from 'lucide-react';
 import { useEffect } from 'react';
-import { match } from 'ts-pattern';
-import {
-  EnvelopeCanvasActionBar,
-  EnvelopeCanvasActionButton,
-  EnvelopeCanvasActionButtonGroup,
-} from './canvas/envelope-canvas-action-bar';
-import { EnvelopeCanvasContentActions } from './canvas/envelope-canvas-content-actions';
+import { EnvelopeCanvasActionBar } from './canvas/envelope-canvas-action-bar';
 import { EnvelopeCanvasPendingContentMenu } from './canvas/envelope-canvas-pending-content-menu';
 import { EnvelopeCanvasPendingFieldMenu } from './canvas/envelope-canvas-pending-field-menu';
 import type {
@@ -33,7 +25,7 @@ import type {
   EnvelopeCanvasSelectionKind,
 } from './canvas/envelope-canvas-types';
 import { ENVELOPE_CANVAS_GROUP_NAMES } from './canvas/envelope-canvas-types';
-import { FieldCanvas } from './canvas/field-canvas';
+import { EditorCanvas } from './canvas/field-canvas';
 import { useEnvelopeCanvasContentsLayer } from './canvas/use-envelope-canvas-contents-layer';
 import { useEnvelopeCanvasFieldsLayer } from './canvas/use-envelope-canvas-fields-layer';
 import { useEnvelopeCanvasLineAnchors } from './canvas/use-envelope-canvas-line-anchors';
@@ -54,14 +46,13 @@ const getNodeSelectionKind = (node: Konva.Node): EnvelopeCanvasSelectionKind | n
 };
 
 export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageRenderData }) => {
-  const { t } = useLingui();
   const { envelope, editorFields, editorContents, selectedEditorTab, isPlacingItem } = useCurrentEnvelopeEditor();
   const { currentEnvelopeItem } = useCurrentEnvelopeRender();
   const organisation = useCurrentOrganisation();
 
   const { scale, pageNumber } = pageData;
 
-  const { isContentLimitReached, isImageLimitReached } = resolveEnvelopeContentLimits(
+  const limits = resolveEnvelopeContentLimits(
     editorContents.localContents.map((content) => content.contentMeta.type),
     organisation.organisationClaim,
   );
@@ -115,7 +106,7 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
     canvas,
     selection,
     isEditable: isContentsEditable,
-    isContentLimitReached,
+    isContentLimitReached: limits.isContentLimitReached,
     applyPageItemsVisibility,
   });
 
@@ -221,51 +212,12 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
     return null;
   }
 
-  const { selection: currentSelection, isTransforming } = selection;
-
-  const selectedSingleContent = match(currentSelection)
-    .with({ kind: 'content' }, ({ groups }) =>
-      groups.length === 1 ? (editorContents.getContentByFormId(groups[0].id()) ?? null) : null,
-    )
-    .otherwise(() => null);
-
-  const selectedContents = match(currentSelection)
-    .with({ kind: 'content' }, ({ groups }) =>
-      groups.flatMap((group) => editorContents.getContentByFormId(group.id()) ?? []),
-    )
-    .otherwise(() => []);
-
-  const canSelectionBeDuplicated =
-    !isContentLimitReached &&
-    !(
-      isImageLimitReached && selectedContents.some((content) => content.contentMeta.type === EnvelopeContentType.IMAGE)
-    );
-
   const creatableContentItems = contentButtonList.filter(
-    (item) => !isImageLimitReached || item.type !== EnvelopeContentType.IMAGE,
+    (item) => !limits.isImageLimitReached || item.type !== EnvelopeContentType.IMAGE,
   );
 
   return (
     <>
-      {currentSelection?.kind === 'content' && (
-        <EnvelopeCanvasActionBar nodes={currentSelection.groups} hidden={isTransforming || lineAnchors.isDragging}>
-          <EnvelopeCanvasActionButtonGroup>
-            {selectedSingleContent && <EnvelopeCanvasContentActions content={selectedSingleContent} />}
-
-            {/* Duplicating adds a content, so it is hidden once the organisation's allowance is used up. */}
-            {canSelectionBeDuplicated && (
-              <EnvelopeCanvasActionButton
-                title={t`Duplicate`}
-                icon={CopyPlusIcon}
-                onClick={contents.duplicateSelected}
-              />
-            )}
-
-            <EnvelopeCanvasActionButton title={t`Remove`} icon={TrashIcon} onClick={contents.deleteSelected} />
-          </EnvelopeCanvasActionButtonGroup>
-        </EnvelopeCanvasActionBar>
-      )}
-
       {fields.pendingCreation && (
         <EnvelopeCanvasActionBar nodes={[fields.pendingCreation]}>
           <EnvelopeCanvasPendingFieldMenu onSelectType={fields.createFromPending} />
@@ -279,12 +231,17 @@ export const EnvelopeEditorFieldsPageRenderer = ({ pageData }: { pageData: PageR
       )}
 
       {/* The element Konva will inject it's canvas into. */}
-      <FieldCanvas
+      <EditorCanvas
         canvas={canvas}
         container={konvaContainer}
         selection={selection}
         fields={fields}
-        enabled={selectedEditorTab === 'fields' && fieldsVisibility === 'visible' && !isPlacingItem}
+        contents={contents}
+        limits={limits}
+        draggingAnchor={lineAnchors.isDragging}
+        enabled={
+          !isPlacingItem && (selectedEditorTab === 'fields' ? fieldsVisibility === 'visible' : isContentsEditable)
+        }
         itemId={currentEnvelopeItem.id}
       />
     </>

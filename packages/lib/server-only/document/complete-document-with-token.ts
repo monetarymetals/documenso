@@ -3,6 +3,7 @@ import { DEFAULT_DOCUMENT_TIME_ZONE } from '@documenso/lib/constants/time-zones'
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { RequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import { effectiveFields, validateConditions } from '@documenso/lib/utils/field-conditions';
 import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-items';
 import { prisma } from '@documenso/prisma';
 import {
@@ -148,6 +149,16 @@ export const completeDocumentWithToken = async ({
       },
     });
 
+    if (envelope.internalVersion === 2 && fields.some((f) => f.fieldMeta?.conditions)) {
+      validateConditions(fields);
+      const visible = effectiveFields(fields);
+      const ids = new Set(visible.map((f) => f.id));
+      const hidden = fields.filter((f) => !ids.has(f.id) && (f.inserted || f.customText)).map((f) => f.id);
+      if (hidden.length) {
+        await tx.field.updateMany({ where: { id: { in: hidden } }, data: { inserted: false, customText: '' } });
+      }
+      fields = visible;
+    }
     // This should be scoped to the current recipient.
     const uninsertedDateFields = fields.filter((field) => field.type === FieldType.DATE && !field.inserted);
 

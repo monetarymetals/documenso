@@ -1,5 +1,6 @@
 import { setFieldsForDocument } from '@documenso/lib/server-only/field/set-fields-for-document';
 import { setFieldsForTemplate } from '@documenso/lib/server-only/field/set-fields-for-template';
+import { validateConditions } from '@documenso/lib/utils/field-conditions';
 import { EnvelopeType } from '@prisma/client';
 import { match } from 'ts-pattern';
 
@@ -20,6 +21,7 @@ export const setEnvelopeFieldsRoute = authenticatedProcedure
       },
     });
 
+    validateConditions(fields);
     const result = await match(envelopeType)
       .with(EnvelopeType.DOCUMENT, async () =>
         setFieldsForDocument({

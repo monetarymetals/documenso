@@ -1,7 +1,7 @@
 import { FieldType } from '@prisma/client';
 import { z } from 'zod';
-
 import { DEFAULT_SIGNATURE_TEXT_FONT_SIZE } from '../constants/pdf';
+import { ZFieldConditions } from './field-conditions';
 
 export const FIELD_DEFAULT_GENERIC_VERTICAL_ALIGN = 'middle';
 export const FIELD_DEFAULT_GENERIC_ALIGN = 'left';
@@ -88,6 +88,7 @@ const ZFieldMetaFontFamily = z
   );
 
 export const ZBaseFieldMeta = z.object({
+  conditions: ZFieldConditions.optional(),
   label: z.string().optional(),
   placeholder: z.string().optional(),
   required: z.boolean().optional(),

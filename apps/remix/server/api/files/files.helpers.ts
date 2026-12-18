@@ -5,6 +5,7 @@ import { generatePartialSignedPdf } from '@documenso/lib/server-only/pdf/generat
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
 import { sha256 } from '@documenso/lib/universal/crypto';
 import { getFileServerSide } from '@documenso/lib/universal/upload/get-file.server';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
 import {
   type DocumentDataType,
@@ -187,10 +188,9 @@ const handlePendingFileRequest = async ({
     });
   }
 
-  const fields = await prisma.field.findMany({
+  const allFields = await prisma.field.findMany({
     where: {
-      envelopeItemId,
-      inserted: true,
+      envelopeId: envelope.id,
     },
     include: {
       signature: true,
@@ -200,6 +200,7 @@ const handlePendingFileRequest = async ({
     },
   });
 
+  const fields = effectiveFields(allFields).filter((f) => f.envelopeItemId === envelopeItemId && f.inserted);
   const etag = Buffer.from(
     sha256(
       JSON.stringify({

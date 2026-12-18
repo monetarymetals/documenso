@@ -10,8 +10,10 @@ import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@docum
 import { Input } from '@documenso/ui/primitives/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect } from 'react';
+import { GitBranchIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useId } from 'react';
 import { type Control, useFormContext } from 'react-hook-form';
+import { useFieldRules } from '~/components/general/envelope-editor/field-rules-provider';
 
 // Can't seem to get the non-any type to work with correct types.
 // Eg Control<{ fontSize?: number } doesn't seem to work when there are required items.
@@ -215,6 +217,23 @@ export const EditorGenericLetterSpacingField = ({
   );
 };
 
+const RuleLink = ({ rule, children }: { rule: 'visibility' | 'requirement'; children: ReactNode }) => {
+  const rules = useFieldRules();
+  const selected = rules?.selectedField;
+  if (!rules || !selected) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      className="rounded-sm text-left font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={() => rules.open(rule, [selected])}
+    >
+      {children}
+    </button>
+  );
+};
+
 export const EditorGenericRequiredField = ({
   formControl,
   className,
@@ -222,9 +241,18 @@ export const EditorGenericRequiredField = ({
   formControl: FormControlType;
   className?: string;
 }) => {
-  const { watch, setValue } = useFormContext();
-
+  const { watch, setValue, getValues } = useFormContext();
+  const meta = useFieldRules()?.selectedField?.fieldMeta;
+  const conditions = meta?.conditions;
+  const hintId = useId();
   const readOnly = watch('readOnly');
+  const savedRequired = meta?.required;
+
+  useEffect(() => {
+    if (savedRequired !== undefined && savedRequired !== getValues('required')) {
+      setValue('required', savedRequired);
+    }
+  }, [savedRequired, getValues, setValue]);
 
   useEffect(() => {
     if (readOnly) {
@@ -232,26 +260,50 @@ export const EditorGenericRequiredField = ({
     }
   }, [readOnly]);
 
+  if (conditions?.require) {
+    return (
+      <div className={cn('space-y-1 text-xs', className)}>
+        <div className="flex items-center gap-2 font-medium">
+          <GitBranchIcon className="size-4 text-muted-foreground" aria-hidden="true" />
+          <Trans>Conditionally required</Trans>
+        </div>
+        <p className="pl-6 text-muted-foreground leading-5">
+          <RuleLink rule="requirement">
+            <Trans>Change when signers must answer</Trans>
+          </RuleLink>
+        </p>
+      </div>
+    );
+  }
+
   return (
     <FormField
       control={formControl}
       name="required"
       render={({ field }) => (
-        <FormItem className={cn('flex items-center space-x-2', className)}>
+        <FormItem className={cn('space-y-1', className)}>
           <FormControl>
             <div className="flex items-center">
               <Checkbox
                 data-testid="field-form-required"
                 id="field-required"
+                aria-describedby={conditions?.show ? hintId : undefined}
                 checked={field.value}
                 onCheckedChange={field.onChange}
               />
 
               <label className="ml-2 text-muted-foreground text-sm" htmlFor="field-required">
-                <Trans>Required Field</Trans>
+                {conditions?.show ? <Trans>Required when visible</Trans> : <Trans>Required Field</Trans>}
               </label>
             </div>
           </FormControl>
+          {conditions?.show && (
+            <p id={hintId} className="pl-6 text-muted-foreground text-xs leading-5">
+              <RuleLink rule="visibility">
+                <Trans>Change when this field appears</Trans>
+              </RuleLink>
+            </p>
+          )}
           <FormMessage />
         </FormItem>
       )}
@@ -269,6 +321,9 @@ export const EditorGenericReadOnlyField = ({
   const { watch, setValue } = useFormContext();
 
   const required = watch('required');
+  const conditions = useFieldRules()?.selectedField?.fieldMeta?.conditions;
+  const hintId = useId();
+  const locked = Boolean(conditions?.show || conditions?.require);
 
   useEffect(() => {
     if (required) {
@@ -281,21 +336,44 @@ export const EditorGenericReadOnlyField = ({
       control={formControl}
       name="readOnly"
       render={({ field }) => (
-        <FormItem className={cn('flex items-center space-x-2', className)}>
+        <FormItem className={cn('space-y-1', className)}>
           <FormControl>
             <div className="flex items-center">
               <Checkbox
                 data-testid="field-form-readOnly"
                 id="field-read-only"
+                disabled={locked}
+                aria-describedby={locked ? hintId : undefined}
                 checked={field.value}
                 onCheckedChange={field.onChange}
               />
 
-              <label className="ml-2 text-muted-foreground text-sm" htmlFor="field-read-only">
+              <label
+                className="ml-2 text-muted-foreground text-sm peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                htmlFor="field-read-only"
+              >
                 <Trans>Read Only</Trans>
               </label>
             </div>
           </FormControl>
+          {locked && (
+            <p id={hintId} className="pl-6 text-muted-foreground text-xs leading-5">
+              {conditions?.show && conditions.require ? (
+                <Trans>
+                  Read-only fields can’t have a <RuleLink rule="visibility">visibility rule</RuleLink> or a{' '}
+                  <RuleLink rule="requirement">requirement rule</RuleLink>.
+                </Trans>
+              ) : conditions?.show ? (
+                <Trans>
+                  Read-only fields can’t have a <RuleLink rule="visibility">visibility rule</RuleLink>.
+                </Trans>
+              ) : (
+                <Trans>
+                  Read-only fields can’t have a <RuleLink rule="requirement">requirement rule</RuleLink>.
+                </Trans>
+              )}
+            </p>
+          )}
           <FormMessage />
         </FormItem>
       )}

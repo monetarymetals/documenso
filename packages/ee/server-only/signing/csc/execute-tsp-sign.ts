@@ -10,6 +10,7 @@ import { putPdfFileServerSide } from '@documenso/lib/universal/upload/put-file.s
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
 import { extractDocumentAuthMethods } from '@documenso/lib/utils/document-auth';
 import { mapSecondaryIdToDocumentId } from '@documenso/lib/utils/envelope';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { assertRecipientFieldsComplete } from '@documenso/lib/utils/signing-items';
 import { prisma } from '@documenso/prisma';
 import { PDF } from '@libpdf/core';
@@ -202,10 +203,11 @@ export const executeTspSign = async (opts: ExecuteTspSignOptions): Promise<Execu
     },
   });
 
+  const activeFields = effectiveFields(recipientFields);
   assertRecipientFieldsComplete({
     internalVersion: envelope.internalVersion,
     recipientId: recipient.id,
-    fields: recipientFields,
+    fields: activeFields,
   });
 
   // Capture pass: iterate session.items in order so the resulting hash array
@@ -393,6 +395,13 @@ export const executeTspSign = async (opts: ExecuteTspSignOptions): Promise<Execu
       });
     }
 
+    if (activeFields.length !== recipientFields.length) {
+      const ids = new Set(activeFields.map((f) => f.id));
+      await tx.field.updateMany({
+        where: { id: { in: recipientFields.filter((f) => !ids.has(f.id)).map((f) => f.id) } },
+        data: { inserted: false, customText: '' },
+      });
+    }
     await tx.recipient.update({
       where: { id: recipient.id },
       data: {

@@ -2,13 +2,6 @@ import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import type { TLocalContent } from '@documenso/lib/client-only/hooks/use-editor-contents';
 import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/envelope-editor-provider';
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
-import type { TEnvelopeContentMeta } from '@documenso/lib/types/envelope-content-meta';
-import {
-  CONTENT_META_DEFAULT_VALUES,
-  CONTENT_SHAPE_META_DEFAULT_VALUES_BY_SHAPE,
-  EnvelopeContentShapeType,
-  EnvelopeContentType,
-} from '@documenso/lib/types/envelope-content-meta';
 import {
   readContentGroupTransform,
   resolveContentMetaFromTransform,
@@ -21,14 +14,13 @@ import { renderContent } from '@documenso/lib/universal/content-renderer/render-
 import { areContentsImprinted } from '@documenso/lib/utils/envelope';
 import { getLocalContentOrderId, sortContentsForRender } from '@documenso/lib/utils/envelope-content';
 import { getClientSideContentTranslations } from '@documenso/lib/utils/envelope-content-translations';
-import type { PercentageBox } from '@documenso/lib/utils/geometry';
 import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import { useLingui } from '@lingui/react/macro';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { useEffect, useMemo } from 'react';
-
+import { useEffect, useMemo, useRef } from 'react';
 import type { ContentDragDropItem } from '../envelope-editor-content-drag-drop';
+import { buildContentMetaFromBox } from './content-drawing';
 import type { EnvelopeCanvas, EnvelopeCanvasBox } from './envelope-canvas-types';
 import { ENVELOPE_CANVAS_GROUP_NAMES } from './envelope-canvas-types';
 import {
@@ -66,7 +58,8 @@ export const useEnvelopeCanvasContentsLayer = ({
   const { version, envelopeStatus, currentEnvelopeItem, contentImages, setRenderError } = useCurrentEnvelopeRender();
 
   const { stage, pageLayer, scale, pageNumber, unscaledViewport } = canvas;
-  const { contentGroups: selectedGroups } = selection;
+  const { contentGroups: selectedGroups, isTransforming } = selection;
+  const pendingSelection = useRef<string[]>([]);
 
   const pending = useEnvelopeCanvasPendingCreation({ canvas, nodeName: PENDING_CONTENT_NODE_NAME });
 
@@ -266,13 +259,14 @@ export const useEnvelopeCanvasContentsLayer = ({
       envelopeItemId: currentEnvelopeItem.id,
       contentMeta: buildContentMetaFromBox(item, pageNumber, box),
     });
+    stage.current?.container().focus({ preventScroll: true });
   };
 
   // A failed image keeps its placeholder so the author can re-upload.
   useEffect(() => {
     const layer = pageLayer.current;
 
-    if (!layer || !stage.current) {
+    if (!layer || !stage.current || (isTransforming && selectedGroups.length)) {
       return;
     }
 
@@ -285,6 +279,17 @@ export const useEnvelopeCanvasContentsLayer = ({
     });
 
     applyContentsStacking();
+
+    if (pendingSelection.current.length && isEditable) {
+      const ids = pendingSelection.current;
+      pendingSelection.current = [];
+      selection.select(
+        'content',
+        layer.find('.content-group').filter((node) => ids.includes(node.id())),
+      );
+      applyPageItemsVisibility();
+      return;
+    }
 
     const liveSelectedGroups = getLiveEnvelopeCanvasGroups(selectedGroups, isOnPage);
 
@@ -313,6 +318,7 @@ export const useEnvelopeCanvasContentsLayer = ({
     layer.batchDraw();
   }, [
     localPageContents,
+    isTransforming,
     selectedGroups,
     selectedEditorTab,
     isEditable,
@@ -335,21 +341,10 @@ export const useEnvelopeCanvasContentsLayer = ({
     }
   }, [isEditable, selectedGroups, pending.pendingCreation]);
 
-  const getSelectedContents = () =>
-    selectedGroups
-      .map((group) => editorContents.getContentByFormId(group.id()))
-      .filter((content) => content !== undefined);
-
   const deleteSelected = () => {
     editorContents.removeContentsByFormId(selectedGroups.map((group) => group.id()));
 
     selection.clear();
-  };
-
-  const duplicateSelected = () => {
-    for (const content of getSelectedContents()) {
-      editorContents.duplicateContent(content);
-    }
   };
 
   return {
@@ -360,33 +355,8 @@ export const useEnvelopeCanvasContentsLayer = ({
     createFromPending,
     clearPending: pending.clearPending,
     deleteSelected,
-    duplicateSelected,
-  };
-};
-
-const buildContentMetaFromBox = (item: ContentDragDropItem, page: number, box: PercentageBox): TEnvelopeContentMeta => {
-  const defaultMeta =
-    item.type === EnvelopeContentType.SHAPE
-      ? CONTENT_SHAPE_META_DEFAULT_VALUES_BY_SHAPE[item.shape ?? EnvelopeContentShapeType.RECTANGLE]
-      : CONTENT_META_DEFAULT_VALUES[item.type];
-
-  const meta = { ...structuredClone(defaultMeta), page };
-
-  if (meta.type === EnvelopeContentType.LINE) {
-    return {
-      ...meta,
-      x1: box.positionX,
-      y1: box.positionY,
-      x2: box.positionX + box.width,
-      y2: box.positionY,
-    };
-  }
-
-  return {
-    ...meta,
-    positionX: box.positionX,
-    positionY: box.positionY,
-    width: box.width,
-    height: box.height,
+    selectAfterMove: (items: TLocalContent[]) => {
+      pendingSelection.current = items.map((item) => item.formId);
+    },
   };
 };

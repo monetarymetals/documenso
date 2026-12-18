@@ -13,6 +13,7 @@ import {
   extractGroupedRadioInsertionValues,
   type FieldInsertionValues,
 } from '@documenso/lib/utils/envelope-signing';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { getRecipientFieldsWhereInput } from '@documenso/lib/utils/recipient-queries';
 import { assertRecipientNotExpired } from '@documenso/lib/utils/recipients';
 import { prisma } from '@documenso/prisma';
@@ -145,6 +146,16 @@ export const signEnvelopeFieldRoute = procedure
         recipientId: recipient.id,
       });
 
+      if (lockedField.fieldMeta?.conditions?.show) {
+        const all = await tx.field.findMany({
+          where: { envelopeId: envelope.id, recipientId: lockedField.recipientId },
+        });
+        if (!effectiveFields(all).some((f) => f.id === lockedField.id)) {
+          throw new AppError(AppErrorCode.INVALID_REQUEST, {
+            message: 'This field is hidden. Refresh the document and check your choices.',
+          });
+        }
+      }
       assertFieldAcceptsValue({ recipient: lockedRecipient, field: lockedField, fieldValue });
 
       const assistant = lockedRecipient.role === RecipientRole.ASSISTANT ? lockedRecipient : undefined;

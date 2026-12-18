@@ -12,6 +12,7 @@ import {
   extractGroupedRadioInsertionValues,
   type FieldInsertionValues,
 } from '@documenso/lib/utils/envelope-signing';
+import { effectiveFields } from '@documenso/lib/utils/field-conditions';
 import { getNextDictatableRecipient } from '@documenso/lib/utils/recipient-groups';
 import { isRecipientBefore } from '@documenso/lib/utils/recipients';
 import {
@@ -174,7 +175,18 @@ export const EnvelopeSigningProvider = ({
   envelopeData: initialEnvelopeData,
   children,
 }: EnvelopeSigningProviderProps) => {
-  const [envelopeData, setEnvelopeData] = useState(() => prefillDateFields(initialEnvelopeData));
+  const [draft, setEnvelopeData] = useState(() => prefillDateFields(initialEnvelopeData));
+  const envelopeData = useMemo(
+    () => ({
+      ...draft,
+      recipient: { ...draft.recipient, fields: effectiveFields(draft.recipient.fields) },
+      envelope: {
+        ...draft.envelope,
+        recipients: draft.envelope.recipients.map((r) => ({ ...r, fields: effectiveFields(r.fields) })),
+      },
+    }),
+    [draft],
+  );
 
   const { envelope, recipient } = envelopeData;
 

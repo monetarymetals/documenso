@@ -5,6 +5,7 @@ import { useCurrentEnvelopeEditor } from '@documenso/lib/client-only/providers/e
 import { useCurrentEnvelopeRender } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
 import { canFieldTypeBeGrouped } from '@documenso/lib/constants/field-groups';
+import { PDF_VIEWER_CONTENT_SELECTOR, PDF_VIEWER_PAGE_SELECTOR } from '@documenso/lib/constants/pdf-viewer';
 import { PDF_VIEWER_ERROR_MESSAGES } from '@documenso/lib/constants/pdf-viewer-i18n';
 import type { NormalizedFieldWithContext } from '@documenso/lib/server-only/ai/envelope/detect-fields/types';
 import { EnvelopeContentType } from '@documenso/lib/types/envelope-content-meta';
@@ -76,7 +77,7 @@ import { EditorFieldSignatureForm } from '~/components/forms/editor/editor-field
 import { EditorFieldTextForm } from '~/components/forms/editor/editor-field-text-form';
 import { EnvelopePdfViewer } from '~/components/general/pdf-viewer/envelope-pdf-viewer';
 import { useCurrentTeam } from '~/providers/team';
-import { FieldCanvasProvider } from './canvas/field-canvas-provider';
+import { EditorCanvasProvider } from './canvas/field-canvas-provider';
 import { ContentImageUploadDialog } from './content-image-upload-dialog';
 import { ContentSettingsFormProvider } from './content-settings-form-provider';
 import { EnvelopeEditorContentDragDrop } from './envelope-editor-content-drag-drop';
@@ -85,6 +86,8 @@ import { EnvelopeEditorFieldsPageRenderer } from './envelope-editor-fields-page-
 import { EnvelopeEditorInvalidDirectTemplateAlert } from './envelope-editor-invalid-direct-template-alert';
 import { EnvelopeRendererFileSelector } from './envelope-file-selector';
 import { EnvelopeRecipientSelector } from './envelope-recipient-selector';
+import { RulesPanel } from './field-rules-panel';
+import { RulesProvider, useFieldRules } from './field-rules-provider';
 
 const FieldSettingsTypeTranslations: Record<FieldType, MessageDescriptor> = {
   [FieldType.SIGNATURE]: msg`Signature Settings`,
@@ -108,11 +111,18 @@ const ContentSettingsTypeTranslations: Record<EnvelopeContentType, MessageDescri
   [EnvelopeContentType.IMAGE]: msg`Image Settings`,
 };
 
-export const EnvelopeEditorFieldsPage = () => {
+export const EnvelopeEditorFieldsPage = () => (
+  <RulesProvider>
+    <FieldsPage />
+  </RulesProvider>
+);
+const FieldsPage = () => {
+  const rules = useFieldRules();
   const [searchParams] = useSearchParams();
 
   const team = useCurrentTeam();
 
+  const editorRef = useRef<HTMLDivElement>(null);
   const scrollableContainerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -126,6 +136,39 @@ export const EnvelopeEditorFieldsPage = () => {
   } = useCurrentEnvelopeEditor();
 
   const { currentEnvelopeItem, setCurrentEnvelopeItem, viewerControls, pageSizes } = useCurrentEnvelopeRender();
+
+  const destination = rules?.destination;
+  useEffect(() => {
+    const parent = scrollableContainerRef.current;
+    if (!parent || !destination) {
+      return;
+    }
+    if (currentEnvelopeItem?.id !== destination.envelopeItemId) {
+      setCurrentEnvelopeItem(destination.envelopeItemId);
+      return;
+    }
+    viewerControls.setFieldsVisibility('visible');
+    const revealPage = () => {
+      const viewer = parent.querySelector(PDF_VIEWER_CONTENT_SELECTOR);
+      if (!viewer) {
+        return false;
+      }
+      if (!viewer.querySelector(`${PDF_VIEWER_PAGE_SELECTOR}[data-page-number="${destination.page}"]`)) {
+        viewer.setAttribute('data-scroll-to-page', String(destination.page));
+      }
+      return true;
+    };
+    if (revealPage()) {
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      if (revealPage()) {
+        observer.disconnect();
+      }
+    });
+    observer.observe(parent, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [destination, currentEnvelopeItem?.id]);
 
   const { _ } = useLingui();
 
@@ -185,6 +228,9 @@ export const EnvelopeEditorFieldsPage = () => {
       return;
     }
 
+    if (fieldMeta && selectedField.fieldMeta?.conditions) {
+      fieldMeta = { ...fieldMeta, conditions: selectedField.fieldMeta.conditions };
+    }
     const isMetaSame = isDeepEqual(selectedField.fieldMeta, fieldMeta);
 
     if (isMetaSame) {
@@ -341,7 +387,7 @@ export const EnvelopeEditorFieldsPage = () => {
     <>
       {/* Never keyed: remounting it would remount the PDF viewer beneath it. */}
       <ContentSettingsFormProvider content={selectedContent ?? null}>
-        <div className="relative flex h-full">
+        <div ref={editorRef} className="relative flex h-full">
           <div
             className="flex h-full w-full flex-col overflow-x-auto overflow-y-auto px-2"
             ref={scrollableContainerRef}
@@ -428,14 +474,14 @@ export const EnvelopeEditorFieldsPage = () => {
               )}
 
               {currentEnvelopeItem !== null ? (
-                <FieldCanvasProvider scrollParent={scrollableContainerRef}>
+                <EditorCanvasProvider scrollParent={scrollableContainerRef}>
                   <EnvelopePdfViewer
                     customPageRenderer={EnvelopeEditorFieldsPageRenderer}
                     scrollParentRef={scrollableContainerRef}
                     errorMessage={PDF_VIEWER_ERROR_MESSAGES.editor}
                     toolbar={allowContents ? ['zoom', 'fields', 'contents'] : ['zoom', 'fields']}
                   />
-                </FieldCanvasProvider>
+                </EditorCanvasProvider>
               ) : (
                 <div className="flex flex-col items-center justify-center py-32">
                   <FileTextIcon className="h-10 w-10 text-muted-foreground" />
@@ -452,8 +498,13 @@ export const EnvelopeEditorFieldsPage = () => {
 
           {/* Right Section - Form Fields Panel */}
           {currentEnvelopeItem && envelope.recipients.length > 0 && (
-            <div className="sticky top-0 h-full w-80 flex-shrink-0 overflow-y-auto border-border border-l bg-background py-2">
-              <Tabs value={selectedEditorTab} onValueChange={(value) => onEditorTabChange(value as EnvelopeEditorTab)}>
+            <div className="sticky top-0 flex h-full w-80 flex-shrink-0 flex-col border-border border-l bg-background">
+              <Tabs
+                className="min-h-0 flex-1 overflow-y-auto py-2 [scrollbar-gutter:stable]"
+                hidden={!!rules?.view}
+                value={selectedEditorTab}
+                onValueChange={(value) => onEditorTabChange(value as EnvelopeEditorTab)}
+              >
                 {allowContents && (
                   <TabsList className="-mt-4 flex w-full flex-row border-b pt-2 text-muted-foreground text-sm">
                     <TabsTrigger
@@ -724,7 +775,10 @@ export const EnvelopeEditorFieldsPage = () => {
                         <Trans>Add Content</Trans>
                       </h3>
 
-                      <EnvelopeEditorContentDragDrop selectedEnvelopeItemId={currentEnvelopeItem?.id ?? null} />
+                      <EnvelopeEditorContentDragDrop
+                        editorRef={editorRef}
+                        selectedEnvelopeItemId={currentEnvelopeItem?.id ?? null}
+                      />
                     </section>
 
                     {/* Content details section. */}
@@ -757,6 +811,7 @@ export const EnvelopeEditorFieldsPage = () => {
                   </TabsContent>
                 )}
               </Tabs>
+              {selectedEditorTab === 'fields' && <RulesPanel />}
             </div>
           )}
         </div>

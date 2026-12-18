@@ -25,6 +25,7 @@ import type { TDocumentEmailSettings } from '../../types/document-email';
 import { PRESIGNED_ENVELOPE_CONTENT_ID_PREFIX } from '../../utils/embed-config';
 import { formatDocumentsPath, formatTemplatesPath } from '../../utils/teams';
 import { useAnalytics } from '../hooks/use-analytics';
+import { useContentPersistence } from '../hooks/use-content-persistence';
 import type { TLocalContent } from '../hooks/use-editor-contents';
 import { useEditorContents } from '../hooks/use-editor-contents';
 import type { TLocalField } from '../hooks/use-editor-fields';
@@ -71,6 +72,7 @@ type EnvelopeEditorProviderValue = {
 
   editorFields: ReturnType<typeof useEditorFields>;
   editorContents: ReturnType<typeof useEditorContents>;
+  uploadContentImage: ReturnType<typeof useContentPersistence>['uploadImage'];
   editorRecipients: ReturnType<typeof useEditorRecipients>;
 
   selectedEditorTab: EnvelopeEditorTab;
@@ -273,7 +275,7 @@ export const EnvelopeEditorProvider = ({
 
   const setRecipientsMutation = trpc.envelope.recipient.set.useMutation();
   const setFieldsMutation = trpc.envelope.field.set.useMutation();
-  const setContentsMutation = trpc.envelope.content.set.useMutation();
+  const { save: saveContents, uploadImage: uploadContentImage } = useContentPersistence(getEnvelope);
   const updateEnvelopeMutation = trpc.envelope.update.useMutation();
 
   /**
@@ -420,18 +422,7 @@ export const EnvelopeEditorProvider = ({
       const currentEnvelope = getEnvelope();
 
       if (!isEmbedded) {
-        const response = await setContentsMutation.mutateAsync({
-          envelopeId: currentEnvelope.id,
-          contents: localContents.map((content) => ({
-            id: content.id,
-            formId: content.formId,
-            envelopeItemId: content.envelopeItemId,
-            contentMeta: content.contentMeta,
-            dataContentId: content.dataContentId,
-          })),
-        });
-
-        contents = response.data;
+        contents = await saveContents(localContents);
       } else {
         contents = mapLocalContentsToContents({ envelope: currentEnvelope, localContents });
       }
@@ -700,6 +691,7 @@ export const EnvelopeEditorProvider = ({
         setRecipientsAsync,
         editorFields,
         editorContents,
+        uploadContentImage,
         editorRecipients,
         selectedEditorTab,
         setSelectedEditorTab,

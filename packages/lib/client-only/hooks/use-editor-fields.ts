@@ -12,6 +12,8 @@ import { FieldType } from '@prisma/client';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { isDeepEqual } from 'remeda';
 import { z } from 'zod';
+import { validateConditions } from '../../utils/field-conditions';
+import { copyCanvasFields } from '../copy-canvas-fields';
 import {
   type EditorFieldChanges,
   type EditorFieldUpdate,
@@ -217,6 +219,21 @@ export const useEditorFields = ({ envelope, handleFieldsUpdate }: EditorFieldsPr
           changedFormIds,
         });
 
+      if (
+        previousFields.some((f) => f.fieldMeta?.conditions) ||
+        reconciledFields.some((f) => f.fieldMeta?.conditions)
+      ) {
+        try {
+          validateConditions(reconciledFields);
+        } catch (error) {
+          toast({
+            title: t`Check field conditions`,
+            description: error instanceof Error ? error.message : t`Invalid rule`,
+            variant: 'destructive',
+          });
+          return previousFields;
+        }
+      }
       if (rewrittenFormIds.length > 0) {
         setFieldMetaRewriteCounts((counts) => ({
           ...counts,
@@ -283,6 +300,8 @@ export const useEditorFields = ({ envelope, handleFieldsUpdate }: EditorFieldsPr
       fieldsArray.appendItems,
       fieldsArray.triggerChange,
       notifyGroupValidationRemoved,
+      t,
+      toast,
     ],
   );
 
@@ -385,18 +404,18 @@ export const useEditorFields = ({ envelope, handleFieldsUpdate }: EditorFieldsPr
   );
 
   const duplicateFields = (fields: TLocalField[]) => {
-    const newFields = fields.map((field) => ({
-      ...structuredClone(field),
-      id: undefined,
-      formId: createLocalFormId(),
-    }));
+    const newFields = copyCanvasFields(fields);
 
     const newIds = new Set(newFields.map((field) => field.formId));
     return applyFieldChanges({ newFields }).filter((field) => newIds.has(field.formId));
   };
 
   const duplicateFieldsToAllPages = (fields: TLocalField[]) => {
-    duplicateFields(fields.flatMap((field) => getOtherPageNumbers(field.page).map((page) => ({ ...field, page }))));
+    const pages = new Set(fields.flatMap((f) => getOtherPageNumbers(f.page)));
+    const newFields = Array.from(pages).flatMap((page) =>
+      copyCanvasFields(fields.filter((f) => f.page !== page).map((f) => ({ ...f, page }))),
+    );
+    applyFieldChanges({ newFields });
   };
 
   const restore = (from: TLocalField[][], to: TLocalField[][]) => {

@@ -8,6 +8,7 @@ import { resolveExpiresAt } from '@documenso/lib/constants/envelope-expiration';
 import { DOCUMENT_AUDIT_LOG_TYPE } from '@documenso/lib/types/document-audit-logs';
 import type { ApiRequestMetadata } from '@documenso/lib/universal/extract-request-metadata';
 import { createDocumentAuditLogData } from '@documenso/lib/utils/document-audit-logs';
+import { validateConditions } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
 import { checkboxValidationSigns } from '@documenso/ui/primitives/document-flow/field-items-advanced-settings/constants';
 import type { DocumentData, DocumentMeta, Envelope, EnvelopeItem, Field, Recipient } from '@prisma/client';
@@ -567,6 +568,7 @@ const resolveFieldsToAutoInsert = ({ internalVersion, recipients, fields }: Send
 
   // Grouped fields must be in a valid state before the document can be sent.
   assertFieldGroupsValid(fields);
+  validateConditions(fields);
 
   const hasFieldWithoutRecipient = fields.some(
     (field) => !recipients.some((recipient) => recipient.id === field.recipientId),

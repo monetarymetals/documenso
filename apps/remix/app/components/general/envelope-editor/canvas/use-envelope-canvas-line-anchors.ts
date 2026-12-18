@@ -10,6 +10,7 @@ import { getRecipientColorStyles } from '@documenso/ui/lib/recipient-colors';
 import Konva from 'konva';
 import { useEffect, useMemo, useState } from 'react';
 
+import { lineEndpoint } from './content-drawing';
 import type { EnvelopeCanvas } from './envelope-canvas-types';
 import type { EnvelopeCanvasSelectionApi } from './use-envelope-canvas-selection';
 
@@ -103,7 +104,8 @@ export const useEnvelopeCanvasLineAnchors = ({
       { pointIndex: 2, x: geometry.x + geometry.points[2], y: geometry.y + geometry.points[3] },
     ];
 
-    for (const endpoint of endpoints) {
+    const controller = new AbortController();
+    for (const [index, endpoint] of endpoints.entries()) {
       const anchor = new Konva.Circle({
         name: LINE_ANCHOR_NODE_NAME,
         x: endpoint.x,
@@ -116,34 +118,42 @@ export const useEnvelopeCanvasLineAnchors = ({
         strokeWidth: 1.5,
         strokeScaleEnabled: false,
         draggable: true,
-        dragBoundFunc: (pos) => ({
-          x: Math.max(0, Math.min(scaledViewport.width, pos.x)),
-          y: Math.max(0, Math.min(scaledViewport.height, pos.y)),
-        }),
       });
-
-      anchor.on('dragstart', () => setIsDragging(true));
-
-      anchor.on('dragmove', () => {
+      const opposite = endpoints[1 - index];
+      let pointer = anchor.position();
+      const update = (shiftKey: boolean) => {
         const lineNodes = findLineNodes();
-
         if (!lineNodes) {
           return;
         }
-
+        const point = lineEndpoint(opposite, pointer, unscaledViewport, shiftKey);
+        anchor.position(point);
         const points = [...lineNodes.contentLine.points()];
-
-        points[endpoint.pointIndex] = anchor.x() - lineNodes.lineGroup.x();
-        points[endpoint.pointIndex + 1] = anchor.y() - lineNodes.lineGroup.y();
-
+        points[endpoint.pointIndex] = point.x - lineNodes.lineGroup.x();
+        points[endpoint.pointIndex + 1] = point.y - lineNodes.lineGroup.y();
         lineNodes.contentLine.points(points);
-
         layer.batchDraw();
+      };
+      const onShift = (event: KeyboardEvent) => {
+        if (event.key === 'Shift') {
+          update(event.shiftKey);
+        }
+      };
+      anchor.on('dragstart', () => {
+        setIsDragging(true);
+        window.addEventListener('keydown', onShift, { signal: controller.signal });
+        window.addEventListener('keyup', onShift, { signal: controller.signal });
+      });
+      anchor.on('dragmove', ({ evt }) => {
+        pointer = anchor.position();
+        update('shiftKey' in evt && evt.shiftKey === true);
       });
 
       // The reconcile effect re-renders the normalized geometry and recreates
       // the anchors.
       anchor.on('dragend', () => {
+        window.removeEventListener('keydown', onShift);
+        window.removeEventListener('keyup', onShift);
         setIsDragging(false);
 
         const lineNodes = findLineNodes();
@@ -171,6 +181,7 @@ export const useEnvelopeCanvasLineAnchors = ({
     layer.batchDraw();
 
     return () => {
+      controller.abort();
       destroyAnchors();
     };
   }, [selectedLineContent, isEditable, isTransforming, localPageContents, scale, scaledViewport]);

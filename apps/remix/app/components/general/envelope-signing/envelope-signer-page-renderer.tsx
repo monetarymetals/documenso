@@ -64,6 +64,7 @@ type GenericLocalField = TEnvelope['fields'][number] & {
  * What a field was last drawn from. The field is only redrawn when one of these changes.
  */
 type CachedRenderField = Pick<Field, 'inserted' | 'customText'> & {
+  required?: boolean;
   isHighlightedAsPending: boolean;
 };
 
@@ -535,7 +536,14 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
 
     const fieldCanvasStyleCache = createFieldCanvasStyleCache();
 
-    // Render current recipient fields which have changed or are not currently rendered.
+    const visibleIds = new Set(localPageFields.map((field) => field.id));
+    for (const id of cachedRenderFields.current.keys()) {
+      if (!visibleIds.has(id)) {
+        pageLayer.current.findOne(`#${id}`)?.destroy();
+        cachedRenderFields.current.delete(id);
+      }
+    }
+
     for (const field of localPageFields) {
       const existingCachedField = cachedRenderFields.current.get(field.id);
       const isFieldCurrentlyRendered = pageLayer.current.findOne(`#${field.id}`);
@@ -545,12 +553,14 @@ export const EnvelopeSignerPageRenderer = ({ pageData }: { pageData: PageRenderD
         !isFieldCurrentlyRendered ||
         !existingCachedField ||
         existingCachedField.inserted !== field.inserted ||
+        existingCachedField.required !== field.fieldMeta?.required ||
         existingCachedField.customText !== field.customText ||
         existingCachedField.isHighlightedAsPending !== isHighlightedAsPending
       ) {
         renderFieldOnLayer(field, fieldCanvasStyleCache);
 
         cachedRenderFields.current.set(field.id, {
+          required: field.fieldMeta?.required,
           inserted: field.inserted,
           customText: field.customText,
           isHighlightedAsPending,

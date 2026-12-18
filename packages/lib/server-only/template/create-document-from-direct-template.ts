@@ -1,5 +1,6 @@
 import type { AdminRuleEventTeam } from '@documenso/ee/server-only/admin-rules/admin-rule-event';
 import { nanoid, prefixedId } from '@documenso/lib/universal/id';
+import { effectiveFields, validateConditions } from '@documenso/lib/utils/field-conditions';
 import { prisma } from '@documenso/prisma';
 import type { TDirectTemplateSignedFieldValue } from '@documenso/trpc/server/template-router/schema';
 import type { DocumentMeta, Envelope, Field, Recipient, Signature } from '@prisma/client';
@@ -374,7 +375,12 @@ export const createDocumentFromDirectTemplate = async ({
         ? !isSignatureField && fieldType !== FieldType.DATE && Boolean(templateField.fieldMeta?.readOnly)
         : readOnlyValueByFieldId.has(templateField.id);
 
-      if (isRequiredField(templateField) && !signedFieldValue && !isReadOnlyField) {
+      if (
+        !(isEnvelopeV2 && templateField.fieldMeta?.conditions) &&
+        isRequiredField(templateField) &&
+        !signedFieldValue &&
+        !isReadOnlyField
+      ) {
         throw new AppError(AppErrorCode.INVALID_BODY, {
           message: 'Invalid, missing or changed fields',
         });
@@ -559,14 +565,24 @@ export const createDocumentFromDirectTemplate = async ({
       }
     }
 
-    assertRecipientFieldsComplete({
-      internalVersion: directTemplateEnvelope.internalVersion,
-      recipientId: directTemplateRecipient.id,
-      fields: createDirectRecipientFieldArgs.map(({ templateField, customText, signature }) => ({
+    validateConditions(directTemplateRecipient.fields);
+    const resolved = effectiveFields(
+      createDirectRecipientFieldArgs.map(({ templateField, customText, signature }) => ({
         ...templateField,
         customText: customText ?? '',
         inserted: signature !== null || isDirectRecipientFieldInserted(templateField, customText),
       })),
+    );
+    const visibleIds = new Set(resolved.map((f) => f.id));
+    for (const entry of createDirectRecipientFieldArgs) {
+      if (!visibleIds.has(entry.templateField.id)) {
+        entry.customText = '';
+      }
+    }
+    assertRecipientFieldsComplete({
+      internalVersion: directTemplateEnvelope.internalVersion,
+      recipientId: directTemplateRecipient.id,
+      fields: resolved,
     });
   }
 

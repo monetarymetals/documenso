@@ -12,7 +12,6 @@ import { nanoid } from '@documenso/lib/universal/id';
 import { megabytesToBytes } from '@documenso/lib/universal/unit-convertions';
 import { PRESIGNED_DATA_CONTENT_ID_PREFIX } from '@documenso/lib/utils/embed-config';
 import type { Size } from '@documenso/lib/utils/geometry';
-import { trpc } from '@documenso/trpc/react';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter } from '@documenso/ui/primitives/dialog';
@@ -48,10 +47,8 @@ const getRejectionReason = (file: File): 'too-large' | 'invalid-image' | null =>
 export const ContentImageUploadDialog = createCallable<ContentImageUploadDialogProps, void>(
   ({ call, formId, file: droppedFile }) => {
     const { t } = useLingui();
-    const { editorContents, flushAutosave, envelope, isEmbedded } = useCurrentEnvelopeEditor();
+    const { editorContents, flushAutosave, uploadContentImage, isEmbedded } = useCurrentEnvelopeEditor();
     const { contentImages, pageSizes } = useCurrentEnvelopeRender();
-
-    const { mutateAsync: uploadImage } = trpc.envelope.content.uploadImage.useMutation();
 
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -103,12 +100,7 @@ export const ContentImageUploadDialog = createCallable<ContentImageUploadDialogP
         throw new AppError('CONTENT_NOT_PERSISTED');
       }
 
-      const formData = new FormData();
-
-      formData.append('payload', JSON.stringify({ envelopeId: envelope.id, envelopeContentId: content.id }));
-      formData.append('file', file);
-
-      const { dataContent } = await uploadImage(formData);
+      const dataContent = await uploadContentImage(content.id, file);
 
       // Decode at the server's normalized size so the preview matches what the route serves.
       const image = await createImageBitmap(file, {
