@@ -90,3 +90,38 @@ SELECT * FROM "Counter";
 If the schema has not changed, keep the old task revision and investigate. Once conversion starts, stop traffic and all writers. Preserve the failed database and logs. ECS automatic rollback only changes containers. Do not reconnect v1 to a converted or partially converted database.
 
 Restore the verified snapshot or point in time to a separate RDS instance in the correct private network. Verify its schema and counts, restore access and wire **both** database URLs to the restored endpoint. Use the recorded v1 image and original keys and bucket. Validate login, file retrieval and signing before reopening. Reconcile any writes, S3 changes and notifications after the recovery point before replaying jobs. Update SST state and configuration deliberately so a later deploy cannot switch back to the failed database.
+
+## Staging rehearsal on 18 December 2026
+
+The candidate image was built from signed commit `8010dcc04` while [PR #25](https://github.com/monetarymetals/documenso/pull/25) awaits review. A direct deployment creates temporary drift between the running staging service and the protected branch. **Do not run a deploy from the old branch over a v2 database.** Reviewers should check that the next SST deployment keeps the existing database, bucket, secrets and service settings. Check that it deploys this release or a compatible successor.
+
+### Preflight
+
+- Staging ran one Fargate task on Linux x86_64, revision 16, using PostgreSQL 16.13. The v1 database and certificate checks both reported ok. The old health check simply exited successfully.
+- Verified the encrypted manual snapshot `documenso-staging-pre-v2231-20261218` reached available at 100%. Its snapshot timestamp was 17:21:43 UTC. Snapshot availability does not prove restore time. Keep it through acceptance and arrange retention review afterward.
+- Read-only preflight found 137 finished migrations, zero unresolved failures, no shared file references, no orphaned audit records, no invalid field or recipient ownership, no case-insensitive user collisions and no non-null metadata passwords.
+- The staging environment explicitly enabled signup. Preserve the intended environment setting independently for production.
+- The Mac lacked room for an x86_64 Docker build. A temporary AWS CodeBuild project built the signed Git archive with the repository Dockerfile. The direct ECS path reuses the live environment, roles and network. It does not exercise the GitHub Actions runner or SST infrastructure update.
+- All 666 S3 references attached to v1 documents and templates passed HeadObject checks with positive lengths. The SES account reported sending enabled. No live mail was sent.
+- AWS reported DELETE_COMPLETE for the temporary build stack. The temporary source archive was removed.
+
+### Certificate blocker
+
+**The old green health check missed an expired signing certificate.** Two isolated v2 tasks ran without the normal migration command. The built application, wget, SES and S3 settings and v1 counts were correct. The staging PKCS#12 opened successfully but its validity ended on 28 August 2026 at 01:58:01 UTC. v1 accepted a populated environment variable. v2 parses the PKCS#12 and checks the validity window. A warning still returns HTTP 200.
+
+Before scheduling production, run the exact v2 image as a one-off task with the normal application command overridden. Use the existing production secret references and approved production access. Do not print, download or pass secrets on the command line. Run this JavaScript in that task to check the configured local certificate without external chain requests or schema changes. Require enough time left for the release and rollback window. Confirm the trust chain and signing policy independently. Use the production issuer's renewal process if needed. Never reuse the staging certificate.
+
+```js
+const { P12Signer } = await import('@libpdf/core')
+const { X509Certificate } = await import('node:crypto')
+const signer = await P12Signer.create(
+  Buffer.from(process.env.NEXT_PRIVATE_SIGNING_LOCAL_FILE_CONTENTS, 'base64'),
+  process.env.NEXT_PRIVATE_SIGNING_PASSPHRASE || '',
+  { buildChain: false }
+)
+const cert = new X509Certificate(Buffer.from(signer.certificate))
+console.log(cert.validFrom, cert.validTo)
+if (!(Date.parse(cert.validFrom) <= Date.now() && Date.now() <= Date.parse(cert.validTo))) {
+  process.exitCode = 1
+}
+```
