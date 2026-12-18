@@ -1,3 +1,4 @@
+import { ZSesRegionSchema } from '@documenso/lib/types/email-transport';
 import { ZNameSchema } from '@documenso/lib/types/name';
 import {
   Form,
@@ -19,7 +20,7 @@ const ZEmailTransportFormSchema = z.object({
   name: ZNameSchema,
   fromName: ZNameSchema,
   fromAddress: z.string().email(),
-  type: z.enum(['SMTP_AUTH', 'SMTP_API', 'RESEND', 'MAILCHANNELS']),
+  type: z.enum(['SMTP_AUTH', 'SMTP_API', 'RESEND', 'MAILCHANNELS', 'SES']),
   host: z.string().optional(),
   port: z.coerce.number().int().positive().optional(),
   secure: z.boolean().optional(),
@@ -30,6 +31,7 @@ const ZEmailTransportFormSchema = z.object({
   apiKey: z.string().optional(),
   apiKeyUser: z.string().optional(),
   endpoint: z.string().optional(),
+  region: z.string().optional(),
 });
 
 export type EmailTransportFormValues = z.infer<typeof ZEmailTransportFormSchema>;
@@ -50,12 +52,21 @@ export const EmailTransportForm = ({
   const { t } = useLingui();
 
   const form = useForm<EmailTransportFormValues>({
-    resolver: zodResolver(ZEmailTransportFormSchema),
+    resolver: zodResolver(
+      ZEmailTransportFormSchema.refine(
+        (values) => values.type !== 'SES' || ZSesRegionSchema.safeParse(values.region).success,
+        {
+          path: ['region'],
+          message: t`Enter an AWS region such as us-west-2`,
+        },
+      ),
+    ),
     defaultValues: {
       name: '',
       fromName: '',
       fromAddress: '',
       type: 'SMTP_AUTH',
+      region: '',
       secure: false,
       ignoreTLS: false,
       ...defaultValues,
@@ -137,6 +148,7 @@ export const EmailTransportForm = ({
                     <SelectItem value="SMTP_AUTH">SMTP (auth)</SelectItem>
                     <SelectItem value="SMTP_API">SMTP (api)</SelectItem>
                     <SelectItem value="RESEND">Resend</SelectItem>
+                    <SelectItem value="SES">Amazon SES</SelectItem>
                     <SelectItem value="MAILCHANNELS">MailChannels</SelectItem>
                   </SelectContent>
                 </Select>
@@ -256,6 +268,27 @@ export const EmailTransportForm = ({
             />
           )}
 
+          {type === 'SES' && (
+            <FormField
+              control={form.control}
+              name="region"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>
+                    <Trans>AWS region</Trans>
+                  </FormLabel>
+                  <FormControl>
+                    <Input placeholder="us-west-2" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    <Trans>Uses the server's AWS credentials. Verify the sender in this SES region.</Trans>
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          )}
+
           {type === 'MAILCHANNELS' && (
             <FormField
               control={form.control}
@@ -308,6 +341,8 @@ export const emailTransportFormToConfig = (values: EmailTransportFormValues) => 
       };
     case 'RESEND':
       return { type: 'RESEND' as const, apiKey: values.apiKey || '' };
+    case 'SES':
+      return { type: 'SES' as const, region: values.region?.trim() || '' };
     case 'MAILCHANNELS':
       return {
         type: 'MAILCHANNELS' as const,

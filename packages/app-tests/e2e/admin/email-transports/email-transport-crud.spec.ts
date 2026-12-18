@@ -76,6 +76,47 @@ const openRowAction = async (page: Page, name: string, action: 'Edit' | 'Send te
   await page.getByRole('menuitem', { name: action }).click();
 };
 
+test('[ADMIN][EMAIL_TRANSPORT]: create and edit Amazon SES using only a region', async ({ page }) => {
+  const { user } = await seedUser({ isAdmin: true });
+  const name = trackTransport(`e2e-ses-${nanoid()}`);
+
+  await apiSignin({ page, email: user.email, redirectPath: '/admin/email-transports' });
+
+  const dialog = await openCreateDialog(page);
+  await dialog.getByLabel('Name', { exact: true }).fill(name);
+  await dialog.getByLabel('From name').fill('Acme Mailer');
+  await dialog.getByLabel('From address').fill('sender@example.com');
+  await selectTransportType(page, dialog, 'Amazon SES');
+  await expect(dialog.getByLabel('API key')).toHaveCount(0);
+  await expect(dialog.getByLabel('Password')).toHaveCount(0);
+
+  const region = dialog.getByLabel('AWS region');
+  const create = dialog.getByRole('button', { name: 'Create', exact: true });
+
+  for (const invalidRegion of ['', 'https://example.com']) {
+    await region.fill(invalidRegion);
+    await create.click();
+    await expect(region).toHaveAttribute('aria-invalid', 'true');
+  }
+
+  await region.fill('us-west-2');
+  await create.click();
+  await expect(dialog).not.toBeVisible();
+
+  const row = await getTransportFromDbOrThrow(name);
+  expect(row.type).toBe('SES');
+  expect(decryptEmailTransportConfig(row.config)).toEqual({ type: 'SES', region: 'us-west-2' });
+
+  await openRowAction(page, name, 'Edit');
+  await expect(region).toHaveValue('us-west-2');
+  await region.fill('us-east-1');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).not.toBeVisible();
+
+  const updated = await getTransportFromDbOrThrow(name);
+  expect(decryptEmailTransportConfig(updated.config)).toEqual({ type: 'SES', region: 'us-east-1' });
+});
+
 // ─── Create: RESEND (round-trips the secret through encrypt/decrypt) ─────────
 
 test('[ADMIN][EMAIL_TRANSPORT]: create a RESEND transport encrypts the secret and round-trips correctly', async ({

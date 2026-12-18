@@ -4,6 +4,7 @@ import type { Transporter } from 'nodemailer';
 import { createTransport } from 'nodemailer';
 
 import { MailChannelsTransport } from './mailchannels';
+import { createSesTransport } from './ses';
 
 export const buildTransport = (config: TEmailTransportConfig): Transporter => {
   switch (config.type) {
@@ -21,6 +22,9 @@ export const buildTransport = (config: TEmailTransportConfig): Transporter => {
           apiKey: config.apiKey,
         }),
       );
+
+    case 'SES':
+      return createSesTransport(config.region);
 
     case 'SMTP_API':
       return createTransport({

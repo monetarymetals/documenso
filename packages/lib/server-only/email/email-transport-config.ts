@@ -1,4 +1,5 @@
 import { DOCUMENSO_ENCRYPTION_SECONDARY_KEY } from '@documenso/lib/constants/crypto';
+import { ZSesRegionSchema } from '@documenso/lib/types/email-transport';
 import { symmetricDecrypt, symmetricEncrypt } from '@documenso/lib/universal/crypto';
 import { z } from 'zod';
 
@@ -33,6 +34,11 @@ export const ZSmtpApiConfigSchema = z.object({
   apiKeyUser: z.string().optional(),
 });
 
+export const ZSesConfigSchema = z.object({
+  type: z.literal('SES'),
+  region: ZSesRegionSchema,
+});
+
 export const ZResendConfigSchema = z.object({
   type: z.literal('RESEND'),
   apiKey: z.string().min(1), // Secret — keep in sync with EMAIL_TRANSPORT_SECRET_KEYS.
@@ -48,6 +54,7 @@ export const ZEmailTransportConfigSchema = z.discriminatedUnion('type', [
   ZSmtpAuthConfigSchema,
   ZSmtpApiConfigSchema,
   ZResendConfigSchema,
+  ZSesConfigSchema,
   ZMailChannelsConfigSchema,
 ]);
 
@@ -63,6 +70,7 @@ export const ZEmailTransportPublicConfigSchema = z.discriminatedUnion('type', [
   ZSmtpAuthConfigSchema.omit({ password: true }),
   ZSmtpApiConfigSchema.omit({ apiKey: true }),
   ZResendConfigSchema.omit({ apiKey: true }),
+  ZSesConfigSchema,
   ZMailChannelsConfigSchema.omit({ apiKey: true }),
 ]);
 

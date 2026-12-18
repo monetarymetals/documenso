@@ -1,6 +1,7 @@
 import {
   ZMailChannelsConfigSchema,
   ZResendConfigSchema,
+  ZSesConfigSchema,
   ZSmtpApiConfigSchema,
   ZSmtpAuthConfigSchema,
 } from '@documenso/lib/server-only/email/email-transport-config';
@@ -16,6 +17,7 @@ const ZUpdateConfigSchema = z.discriminatedUnion('type', [
   ZSmtpAuthConfigSchema,
   ZSmtpApiConfigSchema.extend({ apiKey: z.string().optional() }),
   ZResendConfigSchema.extend({ apiKey: z.string().optional() }),
+  ZSesConfigSchema,
   ZMailChannelsConfigSchema.extend({ apiKey: z.string().optional() }),
 ]);
 

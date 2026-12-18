@@ -1,10 +1,10 @@
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { env } from '@documenso/lib/utils/env';
 import { ResendTransport } from '@documenso/nodemailer-resend';
 import type { Transporter } from 'nodemailer';
 import { createTransport } from 'nodemailer';
 
 import { MailChannelsTransport } from './transports/mailchannels';
+import { createSesTransport } from './transports/ses';
 
 /**
  * Creates a Nodemailer transport object for sending emails.
@@ -78,12 +78,11 @@ const getTransport = (): Transporter => {
   if (transport === 'ses') {
     const accessKeyId = env('NEXT_PRIVATE_SES_ACCESS_KEY_ID');
     const secretAccessKey = env('NEXT_PRIVATE_SES_SECRET_ACCESS_KEY');
-    const sesClient = new SESv2Client({
-      region: env('NEXT_PRIVATE_SES_REGION') || 'us-east-1',
-      credentials: accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
-    });
 
-    return createTransport({ SES: { sesClient, SendEmailCommand } });
+    return createSesTransport(
+      env('NEXT_PRIVATE_SES_REGION') || 'us-east-1',
+      accessKeyId && secretAccessKey ? { accessKeyId, secretAccessKey } : undefined,
+    );
   }
 
   if (transport === 'smtp-api') {
