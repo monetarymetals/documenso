@@ -57,7 +57,7 @@ const ZCheckboxFieldFormSchema = ZCheckboxFieldMeta.pick({
       return true;
     },
     {
-      message: 'You need to specify both the validation rule and the number of options',
+      message: 'Choose the number of options.',
       path: ['validationRule'],
     },
   );
@@ -206,87 +206,88 @@ export const EditorFieldCheckboxForm = ({
             )}
           />
 
-          <div className="flex flex-row items-center justify-start gap-x-4">
-            <div className="flex w-2/3 flex-col">
-              <FormField
-                control={form.control}
-                name="validationRule"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      <Trans>Validation</Trans>
-                    </FormLabel>
-                    <FormControl>
-                      <Select {...field} onValueChange={field.onChange}>
-                        <SelectTrigger
-                          data-testid="field-form-validationRule"
-                          className="w-full bg-background text-muted-foreground"
-                        >
-                          <SelectValue placeholder={t`Select at least`} />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          {checkboxValidationRules.map((item, index) => (
-                            <SelectItem key={index} value={item}>
-                              {item}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-            <div className="mt-3 flex w-1/3 flex-col">
-              <FormField
-                control={form.control}
-                name="validationLength"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <Select
-                        value={field.value ? String(field.value) : ''}
-                        onValueChange={(value) => {
-                          const validationNumber = Number(value);
-
-                          const currentValues = formValues.values || [];
-
-                          const minimumNumberOfValuesRequired =
-                            validationNumber - currentValues.length - siblingValues.length;
-
-                          if (!formValues.validationRule) {
-                            form.setValue('validationRule', checkboxValidationRules[0]);
-                          }
-
-                          if (minimumNumberOfValuesRequired > 0) {
-                            addValue(minimumNumberOfValuesRequired);
-                          }
-
-                          field.onChange(validationNumber);
-                          void form.trigger();
-                        }}
+          <div className="grid grid-cols-2 items-start gap-x-2">
+            <FormField
+              control={form.control}
+              name="validationRule"
+              render={({ field }) => (
+                <FormItem className="contents">
+                  <FormLabel className="col-start-1 row-start-1">
+                    <Trans>Validation</Trans>
+                  </FormLabel>
+                  <FormControl>
+                    <Select {...field} onValueChange={field.onChange}>
+                      <SelectTrigger
+                        data-testid="field-form-validationRule"
+                        className="col-start-1 row-start-2 w-full bg-background px-2 text-muted-foreground [&_span]:truncate"
                       >
-                        <SelectTrigger
-                          data-testid="field-form-validationLength"
-                          className="mt-5 w-full bg-background text-muted-foreground"
-                        >
-                          <SelectValue placeholder={t`Pick a number`} />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          {checkboxValidationLength.map((item, index) => (
-                            <SelectItem key={index} value={String(item)}>
-                              {item}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </FormControl>
+                        <SelectValue placeholder={t`Select at least`} />
+                      </SelectTrigger>
+                      <SelectContent position="popper">
+                        {checkboxValidationRules.map((item, index) => (
+                          <SelectItem key={index} value={item}>
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <div className="col-span-2 row-start-3 empty:hidden">
                     <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
+                  </div>
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="validationLength"
+              render={({ field }) => (
+                <FormItem className="contents">
+                  <FormLabel className="col-start-2 row-start-1">
+                    <Trans>Count</Trans>
+                  </FormLabel>
+                  <FormControl>
+                    <Select
+                      value={field.value ? String(field.value) : ''}
+                      onValueChange={(value) => {
+                        const validationNumber = Number(value);
+
+                        const currentValues = formValues.values || [];
+
+                        const minimumNumberOfValuesRequired =
+                          validationNumber - currentValues.length - siblingValues.length;
+
+                        if (!formValues.validationRule) {
+                          form.setValue('validationRule', checkboxValidationRules[0]);
+                        }
+
+                        if (minimumNumberOfValuesRequired > 0) {
+                          addValue(minimumNumberOfValuesRequired);
+                        }
+
+                        field.onChange(validationNumber);
+                        void form.trigger();
+                      }}
+                    >
+                      <SelectTrigger
+                        data-testid="field-form-validationLength"
+                        className="col-start-2 row-start-2 w-full bg-background px-2 text-muted-foreground [&_span]:truncate"
+                      >
+                        <SelectValue placeholder={t`Pick a number`} />
+                      </SelectTrigger>
+                      <SelectContent position="popper">
+                        {checkboxValidationLength.map((item, index) => (
+                          <SelectItem key={index} value={String(item)}>
+                            {item}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
           </div>
 
           <div className="mt-1">

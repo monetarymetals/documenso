@@ -19,7 +19,7 @@ import { useLingui } from '@lingui/react/macro';
 import type { FieldType } from '@prisma/client';
 import Konva from 'konva';
 import type { KonvaEventObject } from 'konva/lib/Node';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { EnvelopeCanvas, EnvelopeCanvasBox } from './envelope-canvas-types';
 import { ENVELOPE_CANVAS_GROUP_NAMES } from './envelope-canvas-types';
@@ -57,6 +57,7 @@ export const useEnvelopeCanvasFieldsLayer = ({
   const { stage, pageLayer, scale, pageNumber, unscaledViewport, scaledViewport } = canvas;
   const { fieldGroups: selectedGroups, isTransforming } = selection;
 
+  const pendingSelection = useRef<string[]>([]);
   const pending = useEnvelopeCanvasPendingCreation({ canvas, nodeName: PENDING_FIELD_NODE_NAME });
 
   const localPageFields = useMemo(
@@ -373,6 +374,17 @@ export const useEnvelopeCanvasFieldsLayer = ({
       render: renderFieldOnLayer,
     });
 
+    if (pendingSelection.current.length > 0) {
+      const ids = pendingSelection.current;
+      pendingSelection.current = [];
+      selection.select(
+        'field',
+        layer.find('.field-group').filter((node) => ids.includes(node.id())),
+      );
+      applyPageItemsVisibility();
+      return;
+    }
+
     const liveSelectedGroups = getLiveEnvelopeCanvasGroups(selectedGroups, isOnPage);
 
     if (liveSelectedGroups.length !== selectedGroups.length) {
@@ -443,17 +455,14 @@ export const useEnvelopeCanvasFieldsLayer = ({
     selection.clear();
   };
 
-  const duplicateSelected = () => {
-    for (const field of getSelectedFields()) {
-      editorFields.duplicateField(field);
-    }
+  const duplicate = (fields: TLocalField[]) => {
+    const copies = editorFields.duplicateFields(fields);
+    pendingSelection.current = copies.map((field) => field.formId);
+    return pendingSelection.current;
   };
 
   const duplicateSelectedOnAllPages = () => {
-    for (const field of getSelectedFields()) {
-      editorFields.duplicateFieldToAllPages(field);
-    }
-
+    editorFields.duplicateFieldsToAllPages(getSelectedFields());
     selection.clear();
   };
 
@@ -485,7 +494,11 @@ export const useEnvelopeCanvasFieldsLayer = ({
     createFromPending,
     clearPending: pending.clearPending,
     deleteSelected,
-    duplicateSelected,
+    duplicate,
+    selectAfterMove: (items: TLocalField[]) => {
+      pendingSelection.current = items.map((field) => field.formId);
+    },
+    getSelectedFields,
     duplicateSelectedOnAllPages,
     changeSelectedRecipient,
     changeSelectedType,

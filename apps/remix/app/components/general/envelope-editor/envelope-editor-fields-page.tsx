@@ -75,6 +75,7 @@ import { EditorFieldSignatureForm } from '~/components/forms/editor/editor-field
 import { EditorFieldTextForm } from '~/components/forms/editor/editor-field-text-form';
 import { EnvelopePdfViewer } from '~/components/general/pdf-viewer/envelope-pdf-viewer';
 import { useCurrentTeam } from '~/providers/team';
+import { FieldCanvasProvider } from './canvas/field-canvas-provider';
 import { ContentImageUploadDialog } from './content-image-upload-dialog';
 import { ContentSettingsFormProvider } from './content-settings-form-provider';
 import { EnvelopeEditorContentDragDrop } from './envelope-editor-content-drag-drop';
@@ -416,12 +417,14 @@ export const EnvelopeEditorFieldsPage = () => {
               )}
 
               {currentEnvelopeItem !== null ? (
-                <EnvelopePdfViewer
-                  customPageRenderer={EnvelopeEditorFieldsPageRenderer}
-                  scrollParentRef={scrollableContainerRef}
-                  errorMessage={PDF_VIEWER_ERROR_MESSAGES.editor}
-                  toolbar={allowContents ? ['zoom', 'fields', 'contents'] : ['zoom', 'fields']}
-                />
+                <FieldCanvasProvider scrollParent={scrollableContainerRef}>
+                  <EnvelopePdfViewer
+                    customPageRenderer={EnvelopeEditorFieldsPageRenderer}
+                    scrollParentRef={scrollableContainerRef}
+                    errorMessage={PDF_VIEWER_ERROR_MESSAGES.editor}
+                    toolbar={allowContents ? ['zoom', 'fields', 'contents'] : ['zoom', 'fields']}
+                  />
+                </FieldCanvasProvider>
               ) : (
                 <div className="flex flex-col items-center justify-center py-32">
                   <FileTextIcon className="h-10 w-10 text-muted-foreground" />
