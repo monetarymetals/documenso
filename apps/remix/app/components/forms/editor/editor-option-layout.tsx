@@ -3,7 +3,7 @@ import { Input } from '@documenso/ui/primitives/input';
 import { Label } from '@documenso/ui/primitives/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 
 export const EditorOptionLayout = ({
   value,
@@ -17,6 +17,7 @@ export const EditorOptionLayout = ({
   const layout = value.optionLayout;
   const direction = layout?.freeform ? 'freeform' : value.direction;
   const spacing = layout?.spacing;
+  const [spacingDraft, setSpacingDraft] = useState<string | null>(null);
   const changeDirection = (next: string) => {
     if (next === 'freeform') {
       onChange({
@@ -62,28 +63,28 @@ export const EditorOptionLayout = ({
             </Label>
             <Input
               id={`${id}-spacing`}
-              key={spacing}
               type="number"
               min={1}
               step="any"
               placeholder={t`Auto`}
-              defaultValue={spacing === undefined ? '' : Number(spacing.toFixed(2))}
+              value={spacingDraft ?? (spacing === undefined ? '' : Number(spacing.toFixed(2)))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
                 }
               }}
-              onBlur={(e) => {
-                const input = e.currentTarget;
+              onChange={(event) => {
+                const input = event.currentTarget;
+                setSpacingDraft(input.value);
                 if (!input.validity.valid || !input.value) {
-                  input.value = spacing?.toString() ?? '';
                   return;
                 }
                 const next = input.valueAsNumber;
-                if (next !== Number(spacing?.toFixed(2))) {
+                if (next !== spacing) {
                   onChange({ direction: value.direction, optionLayout: { spacing: next, freeform: false, boxes: [] } });
                 }
               }}
+              onBlur={() => setSpacingDraft(null)}
             />
           </div>
         )}

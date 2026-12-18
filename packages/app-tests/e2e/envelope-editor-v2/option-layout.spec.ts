@@ -32,9 +32,20 @@ for (const type of ['Checkbox', 'Radio'] as const) {
     expect((await rect(0)).y).toBeCloseTo(before.y, 1);
     await page.getByTestId('field-form-values-add').click();
     const spacing = page.getByRole('spinbutton', { name: 'Spacing (pt)' });
-    await spacing.fill('48');
-    await spacing.press('Enter');
-    await expect.poll(async () => ((await rect(1)).y - before.y) / before.height).toBeCloseTo(4, 1);
+    const expectSpacing = async (points: number) => {
+      await expect.poll(async () => (12 * ((await rect(1)).y - before.y)) / before.height).toBeCloseTo(points, 1);
+      await expect(spacing).toBeFocused();
+    };
+    await spacing.fill('');
+    await expect(spacing).toHaveValue('');
+    await spacing.fill('47');
+    await expectSpacing(47);
+    await spacing.press('ArrowUp');
+    await expectSpacing(48);
+    await spacing.press('ArrowDown');
+    await expectSpacing(47);
+    await spacing.press('ArrowUp');
+    await expectSpacing(48);
     const layout = page.getByTestId('field-form-direction');
     await layout.click();
     await page.getByRole('option', { name: 'Horizontal' }).click();
@@ -52,7 +63,45 @@ for (const type of ['Checkbox', 'Radio'] as const) {
     const y = origin.y + second.y + second.height / 2;
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + 95, y + 127, { steps: 8 });
+    if (type === 'Checkbox') {
+      await expect
+        .poll(() =>
+          prisma.field.count({
+            where: {
+              envelopeId,
+              fieldMeta: {
+                path: ['optionLayout', 'freeform'],
+                equals: true,
+              },
+            },
+          }),
+        )
+        .toBe(1);
+    }
+    const hasMark = (x: number, y: number) =>
+      canvas.evaluate(
+        (element, point) => {
+          if (!(element instanceof HTMLCanvasElement)) {
+            throw new Error('Missing field canvas');
+          }
+          const context = element.getContext('2d');
+          const area = element.getBoundingClientRect();
+          const pixel = context?.getImageData(
+            (point.x * element.width) / area.width,
+            (point.y * element.height) / area.height,
+            1,
+            1,
+          );
+          return pixel?.data[3] === 255;
+        },
+        { x, y },
+      );
+    const center = { x: x - origin.x, y: y - origin.y };
+    await page.mouse.move(x + 55, y + 65, { steps: 5 });
+    await expect.poll(() => hasMark(center.x + 55, center.y + 65), { timeout: 1500 }).toBe(true);
+    await expect.poll(() => hasMark(center.x, center.y), { timeout: 1500 }).toBe(false);
+    await page.mouse.move(x + 95, y + 127, { steps: 5 });
+    await expect.poll(() => hasMark(center.x + 95, center.y + 127), { timeout: 1500 }).toBe(true);
     await page.mouse.up();
     await expect.poll(async () => (await rect(1)).y).toBeCloseTo(second.y + 127, 0);
     expect((await rect(0)).x).toBeCloseTo(before.x, 1);

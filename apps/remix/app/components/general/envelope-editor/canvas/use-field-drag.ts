@@ -53,9 +53,10 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
         ? meta
         : null;
     const point = canvas.stage.current?.getPointerPosition();
-    const option =
-      freeform && point ? canvas.stage.current?.getIntersection(point)?.findAncestor('.field-option') : null;
-    const origin = option?.position();
+    const optionId =
+      freeform && point ? canvas.stage.current?.getIntersection(point)?.findAncestor('.field-option')?.id() : null;
+    let option: Konva.Group | undefined;
+    let origin: Offset | undefined;
     let movingOption = false;
     const others = pageFields.filter((field) => !ids.has(field.formId));
     const { width, height } = canvas.unscaledViewport;
@@ -105,6 +106,10 @@ export const useFieldDrag = ({ canvas, selection, pageFields, commit }: DragOpti
           return;
         }
         dragging = true;
+        if (optionId) {
+          option = target.findOne<Konva.Group>(`#${optionId}`);
+          origin = option?.position();
+        }
         if (!selection.isSelected(target)) {
           selection.select('field', [target]);
         }

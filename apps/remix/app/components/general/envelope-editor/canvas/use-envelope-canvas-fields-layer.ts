@@ -374,6 +374,13 @@ export const useEnvelopeCanvasFieldsLayer = ({
       return;
     }
 
+    if (isTransforming && selectedGroups.length) {
+      for (const group of selectedGroups) {
+        syncOverlapHighlight(group, false);
+      }
+      return;
+    }
+
     reconcileEnvelopeCanvasGroups({
       layer,
       groupName: ENVELOPE_CANVAS_GROUP_NAMES.field,
