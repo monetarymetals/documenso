@@ -73,9 +73,28 @@ CI=true npm run test:dev -w @documenso/app-tests -- \
   --grep 'unauthorized|respect sendCompletionEmails' --project=api --workers=1 --retries=0
 ```
 
+## Production email cutover
+
+### Before changing production
+
+1. Record the existing production From name, exact address, Reply-To, region, verified SES domain, role permissions and template overrides. Use the production values. Staging uses a development domain and has two spellings of its sender address.
+2. In the production GitHub environment check `NEXT_PRIVATE_SMTP_TRANSPORT=ses`, `NEXT_PRIVATE_SMTP_FROM_NAME` and `NEXT_PRIVATE_SMTP_FROM_ADDRESS`. SST sets `NEXT_PRIVATE_SES_REGION` from the deployment region and scopes the ECS task role to the From domain. Check the rendered task settings and SES identity in that account and region. Keep these settings for system mail even if using an admin transport.
+3. Preserve the encryption keys used for saved transports. The system and admin SES mailers use the AWS SDK credential chain with the ECS task role. Check for unexpected static credential overrides. The separate email-domain verification feature still uses `NEXT_PRIVATE_SES_ACCESS_KEY_ID` and `NEXT_PRIVATE_SES_SECRET_ACCESS_KEY`. Inventory any verification dependency before removing those secrets.
+
+### Before reopening traffic
+
+1. Check that migration `20261218120000_add_ses_email_transport` completed and all serving tasks and workers understand the SES enum before saving any SES transport. Keep system delivery as the default unless a separate route is required.
+2. Verify a system message to `success@simulator.amazonses.com`. If using a separate transport, open **Admin → Email Transports**, choose **Amazon SES**, enter its label, From name, From address and region, and use **Send test** against the simulator. Verify SES acceptance before assigning it to the intended organisation or subscription. Review the affected organisations before a shared subscription change.
+3. Open an existing template in a fresh session. When email domains are enabled, check **Settings → Notifications → Email Sender**. The default displays the assigned transport or system sender. Creating a transport alone adds no option. Extra addresses require active organisation domains and use the system mailer. Check inherited team preferences and explicit sender and Reply-To overrides separately.
+4. Use a test recipient to exercise an invitation and completion. Check the sender, Reply-To, MM subject, attachment, SES message IDs and background jobs. Look for resolution failures in the logs because an unreadable transport falls back to the system mailer. Simulator acceptance alone cannot verify inbox headers or delivery. Use an approved test inbox for that check. Record the results before resuming queued mail.
+
+### If delivery fails
+
+Pause affected sends and reconcile SES acceptances with job status before replaying anything. Restore the prior assignment or clear the new assignment to use the tested system sender. If reverting to a v2 image without SES enum support, first remove new SES assignments and transport rows through the compatible admin UI after recording their settings. A v1 rollback requires the [database recovery procedure](#recovery).
+
 ## Before the maintenance window
 
-1. Rehearse on a restore of the target database with outbound jobs and email isolated. Record migration time, locks, free storage and restore time. Staging runs PostgreSQL 16.13 while SST specifies 16.8. Review the infrastructure diff for engine changes, replacement or deletion before proceeding.
+1. Complete the [production email preflight](#before-changing-production). Rehearse on a restore of the target database with outbound jobs and email isolated. Record migration time, locks, free storage and restore time. Staging runs PostgreSQL 16.13 while SST specifies 16.8. Review the infrastructure diff for engine changes, replacement or deletion before proceeding.
 2. Check the environment, stage, exact task revision and image digest. Record how to point a recovery task at a restored database. Preserve both database URLs, encryption keys, auth secret, signing certificate and passphrase, S3 bucket and permissions. Confirm object recovery is available separately from RDS.
 3. Run these queries read-only. Investigate unfinished migrations, invalid ownership, reused files, nonempty legacy metadata passwords and email collisions. The upgrade removes the metadata password columns, lowercases recipient addresses and leaves duplicate user addresses for manual reconciliation. Check custom consumers for direct queries against the old tables.
 
@@ -127,7 +146,7 @@ WHERE f."envelopeId" <> i."envelopeId";
 SELECT * FROM "Counter";
 ```
 
-4. Confirm the deployed digest, stable healthy tasks and database and certificate statuses of ok at `/api/health`. Check `/api/certificate-status` for isAvailable. Sign in with an existing account, open an existing pending link, retrieve a prior signed PDF from S3, and use the existing integration to create a document from a template. Use only designated test recipients. Check embed completion, a valid PDF seal, email subject and attachment, webhook payload and duplicate delivery. Verify the intended signup setting. Restore traffic gradually and monitor failures, rate limits, job backlog and database load.
+4. Run the [production email checks](#before-reopening-traffic). Confirm the deployed digest, stable healthy tasks and database and certificate statuses of ok at `/api/health`. Check `/api/certificate-status` for isAvailable. Sign in with an existing account, open an existing pending link, retrieve a prior signed PDF from S3, and use the existing integration to create a document from a template. Use only designated test recipients. Check embed completion, a valid PDF seal, email subject and attachment, webhook payload and duplicate delivery. Verify the intended signup setting. Restore traffic gradually and monitor failures, rate limits, job backlog and database load.
 
 ## Recovery
 
