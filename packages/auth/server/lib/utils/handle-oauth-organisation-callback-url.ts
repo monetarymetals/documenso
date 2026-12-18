@@ -1,10 +1,15 @@
-import type { Context } from 'hono';
-
+import { AdminRuleEngine } from '@documenso/ee/server-only/admin-rules/admin-rule-engine';
 import { sendOrganisationAccountLinkConfirmationEmail } from '@documenso/ee/server-only/lib/send-organisation-account-link-confirmation-email';
+import { formatPath } from '@documenso/lib/constants/app';
+import { isDisposableEmail, isSignupEnabledForProvider } from '@documenso/lib/constants/auth';
 import { AppError } from '@documenso/lib/errors/app-error';
+import { getEmailBlocklistDomains } from '@documenso/lib/server-only/site-settings/get-email-blocklist-domains';
 import { onCreateUserHook } from '@documenso/lib/server-only/user/create-user';
+import { UserAuthMethod } from '@documenso/lib/types/user-auth-method';
+import { findUserByProvidedEmail } from '@documenso/lib/server-only/user/find-user-by-provided-email';
 import { formatOrganisationLoginUrl } from '@documenso/lib/utils/organisation-authentication-portal';
 import { prisma } from '@documenso/prisma';
+import type { Context } from 'hono';
 
 import { AuthenticationErrorCode } from '../errors/error-codes';
 import { onAuthorize } from './authorizer';
@@ -16,9 +21,7 @@ type HandleOAuthOrganisationCallbackUrlOptions = {
   orgUrl: string;
 };
 
-export const handleOAuthOrganisationCallbackUrl = async (
-  options: HandleOAuthOrganisationCallbackUrlOptions,
-) => {
+export const handleOAuthOrganisationCallbackUrl = async (options: HandleOAuthOrganisationCallbackUrlOptions) => {
   const { c, orgUrl } = options;
 
   const { organisation, clientOptions } = await getOrganisationAuthenticationPortalOptions({
@@ -36,7 +39,11 @@ export const handleOAuthOrganisationCallbackUrl = async (
 
   const allowedDomains = organisation.organisationAuthenticationPortal.allowedDomains;
 
-  if (allowedDomains.length > 0 && !allowedDomains.some((domain) => email.endsWith(`@${domain}`))) {
+  const isEmailDomainAllowed = allowedDomains.some((domain) =>
+    email.toLowerCase().endsWith(`@${domain.toLowerCase()}`),
+  );
+
+  if (allowedDomains.length > 0 && !isEmailDomainAllowed) {
     throw new AppError(AuthenticationErrorCode.InvalidRequest, {
       message: 'Email domain not allowed',
     });
@@ -57,28 +64,53 @@ export const handleOAuthOrganisationCallbackUrl = async (
   if (existingAccount) {
     await onAuthorize({ userId: existingAccount.user.id }, c);
 
-    return c.redirect(`/o/${orgUrl}`, 302);
+    return c.redirect(formatPath(`/o/${orgUrl}`), 302);
   }
 
-  let userToLink = await prisma.user.findFirst({
-    where: {
-      email,
-    },
-  });
+  let userToLink = await findUserByProvidedEmail({ email });
 
   // Handle new user.
   if (!userToLink) {
+    if (!isSignupEnabledForProvider('oidc')) {
+      const errorUrl = new URL(formatOrganisationLoginUrl(orgUrl));
+
+      errorUrl.searchParams.set('error', AuthenticationErrorCode.SignupDisabled);
+
+      return c.redirect(errorUrl.toString(), 302);
+    }
+
+    // Reject disposable / throwaway email providers for new SSO users.
+    const additionalBlockedDomains = await getEmailBlocklistDomains();
+
+    if (isDisposableEmail(email, additionalBlockedDomains)) {
+      const errorUrl = new URL(formatOrganisationLoginUrl(orgUrl));
+
+      errorUrl.searchParams.set('error', AuthenticationErrorCode.SignupDisposableEmail);
+
+      return c.redirect(errorUrl.toString(), 302);
+    }
+
     userToLink = await prisma.user.create({
       data: {
-        email: email,
+        email: email.toLowerCase(),
         name: name,
         emailVerified: null, // Do not verify email.
       },
     });
 
-    await onCreateUserHook(userToLink).catch((err) => {
+    await onCreateUserHook(userToLink, {
+      skipPersonalOrganisation: !organisation.organisationAuthenticationPortal.allowPersonalOrganisations,
+    }).catch((err) => {
       // Todo: (RR7) Add logging.
       console.error(err);
+    });
+
+    const adminRuleEngine = new AdminRuleEngine({ requestMetadata: c.get('requestMetadata') });
+
+    await adminRuleEngine.run({
+      trigger: 'USER_SIGNED_UP',
+      user: userToLink,
+      signupMethod: UserAuthMethod.ORGANISATION_SSO,
     });
   }
 

@@ -1,6 +1,5 @@
-import { DateTime } from 'luxon';
-
 import { kyselyPrisma, sql } from '@documenso/prisma';
+import { DateTime } from 'luxon';
 
 export const getSignerConversionMonthly = async () => {
   const qb = kyselyPrisma.$kysely
@@ -15,6 +14,7 @@ export const getSignerConversionMonthly = async () => {
         .over((ob) => ob.orderBy(fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']) as any))
         .as('cume_count'),
     ])
+    .where('User.disabled', '=', false)
     .where('Recipient.signedAt', 'is not', null)
     .where('Recipient.signedAt', '<', (eb) => eb.ref('User.createdAt'))
     .groupBy(({ fn }) => fn('DATE_TRUNC', [sql.lit('MONTH'), 'User.createdAt']))
@@ -29,6 +29,4 @@ export const getSignerConversionMonthly = async () => {
   }));
 };
 
-export type GetSignerConversionMonthlyResult = Awaited<
-  ReturnType<typeof getSignerConversionMonthly>
->;
+export type GetSignerConversionMonthlyResult = Awaited<ReturnType<typeof getSignerConversionMonthly>>;

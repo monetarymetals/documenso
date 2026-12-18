@@ -20,6 +20,7 @@ build
 *.pem
 cert.key
 cert*.p12
+.sst
 
 # debug
 npm-debug.log*
@@ -60,5 +61,19 @@ logs.json
 .claude
 CLAUDE.md
 
-# sst
-.sst
+# agents
+.specs
+
+# scripts
+scripts/output*
+scripts/bench-*
+
+# license
+.documenso-license.json
+.documenso-license-backup.json
+
+# tmp
+tmp/
+
+# opencode
+.opencode/package-lock.json

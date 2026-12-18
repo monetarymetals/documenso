@@ -1,12 +1,7 @@
-import { expect, test } from '@playwright/test';
-
 import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import {
-  seedBlankDocument,
-  seedCompletedDocument,
-  seedPendingDocument,
-} from '@documenso/prisma/seed/documents';
+import { seedBlankDocument, seedCompletedDocument, seedPendingDocument } from '@documenso/prisma/seed/documents';
 import { seedUser } from '@documenso/prisma/seed/users';
+import { expect, test } from '@playwright/test';
 
 import { apiSignin } from '../fixtures/authentication';
 
@@ -28,7 +23,7 @@ test.describe('Unauthorized Access to Documents', () => {
     });
 
     await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/t/${team.url}/documents/${document.id}`);
-    await expect(page.getByRole('heading', { name: 'Oops! Something went wrong.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team not found' })).toBeVisible();
   });
 
   test('should block unauthorized access to the draft document edit page', async ({ page }) => {
@@ -44,7 +39,7 @@ test.describe('Unauthorized Access to Documents', () => {
     });
 
     await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/t/${team.url}/documents/${document.id}/edit`);
-    await expect(page.getByRole('heading', { name: 'Oops! Something went wrong.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team not found' })).toBeVisible();
   });
 
   test('should block unauthorized access to the pending document page', async ({ page }) => {
@@ -61,7 +56,7 @@ test.describe('Unauthorized Access to Documents', () => {
     });
 
     await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/t/${team.url}/documents/${document.id}`);
-    await expect(page.getByRole('heading', { name: 'Oops! Something went wrong.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team not found' })).toBeVisible();
   });
 
   test('should block unauthorized access to pending document edit page', async ({ page }) => {
@@ -78,7 +73,7 @@ test.describe('Unauthorized Access to Documents', () => {
     });
 
     await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/t/${team.url}/documents/${document.id}/edit`);
-    await expect(page.getByRole('heading', { name: 'Oops! Something went wrong.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team not found' })).toBeVisible();
   });
 
   test('should block unauthorized access to completed document page', async ({ page }) => {
@@ -95,6 +90,6 @@ test.describe('Unauthorized Access to Documents', () => {
     });
 
     await page.goto(`${NEXT_PUBLIC_WEBAPP_URL()}/t/${team.url}/documents/${document.id}`);
-    await expect(page.getByRole('heading', { name: 'Oops! Something went wrong.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team not found' })).toBeVisible();
   });
 });

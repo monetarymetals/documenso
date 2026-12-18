@@ -16,6 +16,10 @@ build
 # misc
 .DS_Store
 *.pem
+*.key
+production_cert
+staging_cert
+.git
 
 # debug
 npm-debug.log*

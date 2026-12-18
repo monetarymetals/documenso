@@ -1,0 +1,92 @@
+# Monetary Metals Documenso v2 cutover
+
+The rehearsal starts at `868423b9f` (v1.12.7 plus MM changes). Target [v2.23.1](https://github.com/documenso/documenso/releases/tag/v2.23.1), commit `24f584173`. Keep the upstream migrations intact. The first two new migrations move template metadata and rebuild documents and templates as envelopes. They drop the old tables. **Plan a write freeze and a database restore path before merging.**
+
+## What the local rehearsal proved on 18 December 2026
+
+- On disposable PostgreSQL 16.14, applied the 137 v1 migrations and seeded the v1 examples. Applied the 36 new Prisma migrations directly. All 173 finished and a second deploy had no pending work.
+- Compared the v1 records to v2. All 10 documents and 4 templates matched by legacy ID, team, title, status and original file reference. All 14 PDF data pairs matched by checksum. All 14 recipient tokens, 2 fields and 2 direct template links retained their associations. The two ID counters started at 10 and 4.
+- The v1 seed has prefilled name fields. After checking the migration, changed one field on each of two synthetic pending documents to a signature field. Opened their existing recipient URLs in Chromium, checked the MM disclosure and signed both. Both reached COMPLETED and SIGNED. Poppler pdfsig confirmed a valid signature covering the whole first PDF. The local test issuer is untrusted. Mailpit captured two messages with the MM completion subject on the second run.
+- Clean npm install, React Router type generation, TypeScript and focused Biome checks passed. An existing v1 account signed in and displayed its migrated document. An intentionally unreachable local database prevented the container entrypoint from starting the server. All 33 selected Playwright API v1 cases passed, covering access boundaries, templates, recipients, fields, sending, resending and completion email settings.
+- This did not exercise a live SES send, real S3 documents, a production certificate, external webhook receivers, the production data volume or an RDS restore. Repeat those checks in an approved environment before production.
+
+## Problems found
+
+| Observation | Action |
+| --- | --- |
+| Local v1 seed printed success after an organisation error | Regenerate the v1 Prisma client first. Check the log for seed errors and verify row counts. Never seed a shared database. |
+| The release requires Node 24 and npm 11.17 or later | The deploy workflow uses Node 24 and npm 11.19.1. Retain SST 3.17.4 and the MM runner's Pulumi cleanup. |
+| Nodemailer 10 rejected the old SES transport shape | Use SESv2Client and SendEmailCommand. Local initialization passed. Check the task role, sender identity and region for real delivery. |
+| The completion email moved to a background job | Both default subjects now use MM wording. Check custom subjects separately. The embedded completion page and signing dialogs also retain MM copy. |
+| The original entrypoint continued after a failed migration and ECS accepted every health check | Startup exits on failure. ECS probes /api/health. Also examine the JSON because a certificate warning can still return HTTP 200. |
+| Direct Playwright invocation failed to load import.meta, and resend failed without SMTP | Run the workspace script with tsx and provide an isolated SMTP sink. |
+
+To repeat the API checks, point both database URLs and the web app URL at a disposable environment with the app running. The tests create and delete fixtures.
+
+```sh
+CI=true npm run test:dev -w @documenso/app-tests -- \
+  e2e/api/v1/test-unauthorized-api-access.spec.ts e2e/api/v1/document-sending.spec.ts \
+  --grep 'unauthorized|respect sendCompletionEmails' --project=api --workers=1 --retries=0
+```
+
+## Before the maintenance window
+
+1. Rehearse on a restore of the target database with outbound jobs and email isolated. Record migration time, locks, free storage and restore time. Staging runs PostgreSQL 16.13 while SST specifies 16.8. Review the infrastructure diff for engine changes, replacement or deletion before proceeding.
+2. Check the environment, stage, exact task revision and image digest. Record how to point a recovery task at a restored database. Preserve both database URLs, encryption keys, auth secret, signing certificate and passphrase, S3 bucket and permissions. Confirm object recovery is available separately from RDS.
+3. Run these queries read-only. Investigate unfinished migrations, invalid ownership, reused files, nonempty legacy metadata passwords and email collisions. The upgrade removes the metadata password columns, lowercases recipient addresses and leaves duplicate user addresses for manual reconciliation. Check custom consumers for direct queries against the old tables.
+
+```sql
+SELECT count(*) FILTER (WHERE finished_at IS NOT NULL) AS applied,
+       count(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL) AS failed
+FROM _prisma_migrations;
+SELECT (SELECT count(*) FROM "Document") AS documents,
+       (SELECT count(*) FROM "Template") AS templates,
+       (SELECT count(*) FROM "DocumentData") AS files,
+       (SELECT count(*) FROM "Recipient") AS recipients,
+       (SELECT count(*) FROM "Field") AS fields,
+       (SELECT count(*) FROM "DocumentAuditLog") AS audits,
+       (SELECT count(*) FROM "TemplateDirectLink") AS direct_links;
+SELECT count(*) FROM "Recipient" WHERE ("documentId" IS NULL) = ("templateId" IS NULL);
+SELECT count(*) FROM "Field" WHERE ("documentId" IS NULL) = ("templateId" IS NULL);
+SELECT count(*) FROM (
+  SELECT lower(email) FROM "User" GROUP BY lower(email) HAVING count(*) > 1
+) collisions;
+SELECT count(*) FROM (
+  SELECT "documentDataId" FROM (
+    SELECT "documentDataId" FROM "Document"
+    UNION ALL SELECT "templateDocumentDataId" FROM "Template"
+  ) refs GROUP BY "documentDataId" HAVING count(*) > 1
+) reused;
+SELECT (SELECT count(*) FROM "DocumentMeta" WHERE password IS NOT NULL) AS documents,
+       (SELECT count(*) FROM "TemplateMeta" WHERE password IS NOT NULL) AS templates;
+```
+
+## Cutover and checks
+
+1. Merging into `mm/staging` deploys staging. Merging into `mm/main` deploys production. Keep production separate. Pause inbound writes, integrations and job producers, drain work and prevent v1 tasks from serving requests during schema changes. Record final counts and a UTC recovery point. Create a fresh encrypted RDS snapshot and verify its source and available status. Refresh an older rehearsal snapshot if there were writes.
+2. Coordinate ECS scaling and autoscaling. Normal rolling deployment overlaps old and new tasks. Start one v2 task first and watch Prisma through completion before scaling out. Multiple simultaneous starts can contend for the migration lock. Check CloudWatch and ECS events, including any rollback. Stop if any migration fails.
+3. Require 173 finished migrations and zero unresolved failures. Compare these counts with the frozen baseline. The number of items immediately after conversion should equal the sum of documents and templates. DocumentData can include historical versions. Audit rows can grow when traffic resumes.
+
+```sql
+SELECT type, count(*) FROM "Envelope" GROUP BY type;
+SELECT (SELECT count(*) FROM "EnvelopeItem") AS items,
+       (SELECT count(*) FROM "DocumentData") AS files,
+       (SELECT count(*) FROM "Recipient") AS recipients,
+       (SELECT count(*) FROM "Field") AS fields,
+       (SELECT count(*) FROM "DocumentAuditLog") AS audits,
+       (SELECT count(*) FROM "TemplateDirectLink") AS direct_links;
+SELECT count(*) FROM "Envelope" e
+LEFT JOIN "EnvelopeItem" i ON i."envelopeId" = e.id
+WHERE i.id IS NULL OR e."secondaryId" !~ '^(document|template)_[0-9]+$';
+SELECT count(*) FROM "Field" f JOIN "EnvelopeItem" i ON i.id = f."envelopeItemId"
+WHERE f."envelopeId" <> i."envelopeId";
+SELECT * FROM "Counter";
+```
+
+4. Confirm the deployed digest, stable healthy tasks and database and certificate statuses of ok at `/api/health`. Check `/api/certificate-status` for isAvailable. Sign in with an existing account, open an existing pending link, retrieve a prior signed PDF from S3, and use the existing integration to create a document from a template. Use only designated test recipients. Check embed completion, a valid PDF seal, email subject and attachment, webhook payload and duplicate delivery. Verify the intended signup setting. Restore traffic gradually and monitor failures, rate limits, job backlog and database load.
+
+## Recovery
+
+If the schema has not changed, keep the old task revision and investigate. Once conversion starts, stop traffic and all writers. Preserve the failed database and logs. ECS automatic rollback only changes containers. Do not reconnect v1 to a converted or partially converted database.
+
+Restore the verified snapshot or point in time to a separate RDS instance in the correct private network. Verify its schema and counts, restore access and wire **both** database URLs to the restored endpoint. Use the recorded v1 image and original keys and bucket. Validate login, file retrieval and signing before reopening. Reconcile any writes, S3 changes and notifications after the recovery point before replaying jobs. Update SST state and configuration deliberately so a later deploy cannot switch back to the failed database.

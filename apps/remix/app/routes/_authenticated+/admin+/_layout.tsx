@@ -1,148 +1,104 @@
-import { Trans } from '@lingui/react/macro';
-import {
-  BarChart3,
-  Building2Icon,
-  FileStack,
-  Settings,
-  Trophy,
-  Users,
-  Wallet2,
-} from 'lucide-react';
-import { Link, Outlet, redirect, useLocation } from 'react-router';
-
-import { getSession } from '@documenso/auth/server/lib/utils/get-session';
+import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
+import type { RouteHandle } from '@documenso/lib/client-only/hooks/use-child-route-flags';
+import { LicenseClient } from '@documenso/lib/server-only/license/license-client';
 import { isAdmin } from '@documenso/lib/utils/is-admin';
-import { cn } from '@documenso/ui/lib/utils';
-import { Button } from '@documenso/ui/primitives/button';
+import { findActiveSettingsNav, getAdminNavGroups, getSettingsNavCrumbs } from '@documenso/lib/utils/settings-nav';
+import { msg } from '@lingui/core/macro';
+import { Trans, useLingui } from '@lingui/react/macro';
+import { Outlet, redirect, useLocation } from 'react-router';
 
+import { AdminLicenseStatusBanner } from '~/components/general/admin-license-status-banner';
+import { SettingsLayoutShell } from '~/components/general/settings-layout-shell';
+import { SettingsScopeBreadcrumb } from '~/components/general/settings-scope-breadcrumb';
+import { SettingsSidebar, SettingsSidebarGroup } from '~/components/general/settings-sidebar';
+import { SettingsSidebarMobile, SettingsSidebarMobileHeading } from '~/components/general/settings-sidebar-mobile';
+import { adminMiddleware } from '~/middleware/admin';
+import { appMetaTags } from '~/utils/meta';
 import type { Route } from './+types/_layout';
 
+export function meta() {
+  return appMetaTags(msg`Admin`);
+}
+
+export const handle: RouteHandle = {
+  layoutMode: 'settings',
+};
+
+export const middleware = [adminMiddleware];
+
 export async function loader({ request }: Route.LoaderArgs) {
-  const { user } = await getSession(request);
+  const { user } = await getOptionalSession(request);
+
+  const license = await LicenseClient.getInstance()?.getCachedLicense();
 
   if (!user || !isAdmin(user)) {
     throw redirect('/');
   }
+
+  return {
+    license: license || null,
+  };
 }
 
-export default function AdminLayout() {
+export default function AdminLayout({ loaderData }: Route.ComponentProps) {
+  const { license } = loaderData;
+
+  const { t } = useLingui();
   const { pathname } = useLocation();
 
+  const navGroups = getAdminNavGroups();
+
+  const activeNav = findActiveSettingsNav(navGroups, pathname);
+
+  const activeItem = activeNav?.item ?? null;
+
+  const crumbs = getSettingsNavCrumbs(activeNav).map((label) => t(label));
+
   return (
-    <div className="mx-auto w-full max-w-screen-xl px-4 md:px-8">
-      <h1 className="text-4xl font-semibold">
+    <SettingsLayoutShell
+      width="wide"
+      // The rule form's sticky panel sizes itself to the pane with `cqh`.
+      isSizeContainer
+      sidebar={
+        <SettingsSidebar data-testid="admin-sidebar">
+          {navGroups.map((group, index) => (
+            <SettingsSidebarGroup
+              key={group.label?.id ?? index}
+              heading={group.label ? t(group.label) : null}
+              items={group.items}
+              activeItem={activeItem}
+              scope={group.scope}
+            />
+          ))}
+        </SettingsSidebar>
+      }
+      mobileSidebar={
+        <SettingsSidebarMobile
+          data-testid="admin-sidebar-mobile"
+          heading={
+            <SettingsSidebarMobileHeading>
+              <Trans>Admin Panel</Trans>
+            </SettingsSidebarMobileHeading>
+          }
+          groups={navGroups}
+          activeItem={activeItem}
+        />
+      }
+    >
+      {/* Page titles are `SettingsHeader` h2s, so the panel name is the h1 for screen readers. */}
+      <h1 className="sr-only">
         <Trans>Admin Panel</Trans>
       </h1>
 
-      <div className="mt-4 grid grid-cols-12 gap-x-8 md:mt-8">
-        <div
-          className={cn(
-            'col-span-12 flex gap-x-2.5 gap-y-2 overflow-hidden overflow-x-auto md:col-span-3 md:flex md:flex-col',
-          )}
-        >
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/stats') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/stats">
-              <BarChart3 className="mr-2 h-5 w-5" />
-              <Trans>Stats</Trans>
-            </Link>
-          </Button>
+      <AdminLicenseStatusBanner license={license} />
 
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/organisations') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/organisations">
-              <Building2Icon className="mr-2 h-5 w-5" />
-              <Trans>Organisations</Trans>
-            </Link>
-          </Button>
+      <SettingsScopeBreadcrumb
+        scope="admin"
+        scopeName={activeNav?.group.label ? t(activeNav.group.label) : t`Admin`}
+        crumbs={crumbs}
+      />
 
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/claims') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/claims">
-              <Wallet2 className="mr-2 h-5 w-5" />
-              <Trans>Claims</Trans>
-            </Link>
-          </Button>
-
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/users') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/users">
-              <Users className="mr-2 h-5 w-5" />
-              <Trans>Users</Trans>
-            </Link>
-          </Button>
-
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/documents') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/documents">
-              <FileStack className="mr-2 h-5 w-5" />
-              <Trans>Documents</Trans>
-            </Link>
-          </Button>
-
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/leaderboard') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/leaderboard">
-              <Trophy className="mr-2 h-5 w-5" />
-              <Trans>Leaderboard</Trans>
-            </Link>
-          </Button>
-
-          <Button
-            variant="ghost"
-            className={cn(
-              'justify-start md:w-full',
-              pathname?.startsWith('/admin/banner') && 'bg-secondary',
-            )}
-            asChild
-          >
-            <Link to="/admin/site-settings">
-              <Settings className="mr-2 h-5 w-5" />
-              <Trans>Site Settings</Trans>
-            </Link>
-          </Button>
-        </div>
-
-        <div className="col-span-12 mt-12 md:col-span-9 md:mt-0">
-          <Outlet />
-        </div>
-      </div>
-    </div>
+      <Outlet />
+    </SettingsLayoutShell>
   );
 }

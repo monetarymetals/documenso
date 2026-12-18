@@ -1,39 +1,34 @@
-import { msg } from '@lingui/core/macro';
-import { useLingui } from '@lingui/react';
-import { Trans } from '@lingui/react/macro';
-
 import { useCurrentOrganisation } from '@documenso/lib/client-only/providers/organisation';
 import { canExecuteOrganisationAction } from '@documenso/lib/utils/organisations';
 import { trpc } from '@documenso/trpc/react';
 import { Button } from '@documenso/ui/primitives/button';
 import { useToast } from '@documenso/ui/primitives/use-toast';
+import { msg } from '@lingui/core/macro';
+import { useLingui } from '@lingui/react';
+import { Trans } from '@lingui/react/macro';
 
 export type OrganisationBillingPortalButtonProps = {
   buttonProps?: React.ComponentProps<typeof Button>;
 };
 
-export const OrganisationBillingPortalButton = ({
-  buttonProps,
-}: OrganisationBillingPortalButtonProps) => {
+export const OrganisationBillingPortalButton = ({ buttonProps }: OrganisationBillingPortalButtonProps) => {
   const organisation = useCurrentOrganisation();
 
   const { _ } = useLingui();
   const { toast } = useToast();
 
-  const { mutateAsync: manageSubscription, isPending } =
-    trpc.enterprise.billing.subscription.manage.useMutation();
+  const { mutateAsync: manageSubscription, isPending } = trpc.enterprise.billing.subscription.manage.useMutation();
 
-  const canManageBilling = canExecuteOrganisationAction(
-    'MANAGE_BILLING',
-    organisation.currentOrganisationRole,
-  );
+  const canManageBilling = canExecuteOrganisationAction('MANAGE_BILLING', organisation.currentOrganisationRole);
 
   const handleCreatePortal = async () => {
     try {
-      const { redirectUrl } = await manageSubscription({ organisationId: organisation.id });
+      const { redirectUrl } = await manageSubscription({
+        organisationId: organisation.id,
+      });
 
       window.open(redirectUrl, '_blank');
-    } catch (err) {
+    } catch (_err) {
       toast({
         title: _(msg`Something went wrong`),
         description: _(

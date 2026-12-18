@@ -93,9 +93,11 @@ export const manageSubscriptionRoute = authenticatedProcedure
       });
     }
 
+    const returnUrl = `${NEXT_PUBLIC_WEBAPP_URL()}/o/${organisation.url}/settings/billing`;
+
     const redirectUrl = await getPortalSession({
       customerId,
-      returnUrl: `${NEXT_PUBLIC_WEBAPP_URL()}/o/${organisation.url}/settings/billing`,
+      returnUrl,
     });
 
     return {

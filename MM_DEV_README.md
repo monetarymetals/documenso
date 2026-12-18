@@ -6,7 +6,7 @@ This is a fork of the open-source [Documenso](https://github.com/documenso/docum
 
 ## Starting the dev server
 
-Before starting up the project locally, install Node 22 (if not already installed) and switch to Node version 22: `nvm install 22 && nvm use 22`. Also, Docker will need to be running.
+Before starting up the project locally, install Node 24 and npm 11.19.1. Also, Docker will need to be running.
 
 Run `cd docker/development && ./cert_gen.sh && cd ../..` to create the development certificate. It also creates the directories necessary and moves the certificate to the appropriate place.
 

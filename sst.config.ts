@@ -139,11 +139,8 @@ export default $config({
       },
       memory: isProduction ? ('4 GB' as const) : ('2 GB' as const),
       cpu: isProduction ? ('2 vCPU' as const) : ('1 vCPU' as const),
-      // Health check configuration
       health: {
-        // TODO: fix health check
-        // command: ['CMD-SHELL', 'curl -f http://localhost:3000/api/health || exit 1'],
-        command: ['CMD-SHELL', 'exit 0'],
+        command: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:3000/api/health'],
         startPeriod: '60 seconds' as const,
         timeout: '5 seconds' as const,
         interval: '30 seconds' as const,

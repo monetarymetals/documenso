@@ -1,10 +1,10 @@
-import { duplicateDocument } from '@documenso/lib/server-only/document/duplicate-document-by-id';
+import { duplicateEnvelope } from '@documenso/lib/server-only/envelope/duplicate-envelope';
 
 import { authenticatedProcedure } from '../trpc';
 import {
+  duplicateDocumentMeta,
   ZDuplicateDocumentRequestSchema,
   ZDuplicateDocumentResponseSchema,
-  duplicateDocumentMeta,
 } from './duplicate-document.types';
 
 export const duplicateDocumentRoute = authenticatedProcedure
@@ -21,9 +21,18 @@ export const duplicateDocumentRoute = authenticatedProcedure
       },
     });
 
-    return await duplicateDocument({
+    const duplicatedEnvelope = await duplicateEnvelope({
+      id: {
+        type: 'documentId',
+        id: documentId,
+      },
       userId: user.id,
       teamId,
-      documentId,
+      requestMetadata: ctx.metadata,
     });
+
+    return {
+      id: duplicatedEnvelope.id,
+      documentId: duplicatedEnvelope.legacyId.id,
+    };
   });

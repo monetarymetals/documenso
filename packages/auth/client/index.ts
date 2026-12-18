@@ -1,9 +1,9 @@
+import { formatPath, NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
+import { AppError } from '@documenso/lib/errors/app-error';
 import type { ClientResponse, InferRequestType } from 'hono/client';
 import { hc } from 'hono/client';
+import type { SuperJSONResult } from 'superjson';
 import superjson from 'superjson';
-
-import { NEXT_PUBLIC_WEBAPP_URL } from '@documenso/lib/constants/app';
-import { AppError } from '@documenso/lib/errors/app-error';
 
 import type { AuthAppType } from '../server';
 import type { SessionValidationResult } from '../server/lib/session/session';
@@ -26,18 +26,29 @@ import type {
 
 type AuthClientType = ReturnType<typeof hc<AuthAppType>>;
 
-type TEmailPasswordSignin = InferRequestType<
-  AuthClientType['email-password']['authorize']['$post']
->['json'] & { redirectPath?: string };
+type TEmailPasswordSignin = InferRequestType<AuthClientType['email-password']['authorize']['$post']>['json'] & {
+  redirectPath?: string;
+};
 
 type TPasskeySignin = InferRequestType<AuthClientType['passkey']['authorize']['$post']>['json'] & {
   redirectPath?: string;
 };
 
+type TEmbedAuthStart = InferRequestType<AuthClientType['embed']['start']['$post']>['json'];
+
+type TEmbedAuthRedeem = InferRequestType<AuthClientType['embed']['redeem']['$post']>['json'];
+
+export type TEmbedAuthRedeemResult = 'ok' | 'pending' | 'rate-limited' | 'failed';
+
+// Cross-site iframe requests need `credentials: 'include'` to carry the partitioned cookie.
+const embedRequestOptions = {
+  init: {
+    credentials: 'include',
+  },
+} as const;
+
 export class AuthClient {
   public client: AuthClientType;
-
-  private signOutredirectPath: string = '/signin';
 
   constructor(options: { baseUrl: string }) {
     this.client = hc<AuthAppType>(options.baseUrl);
@@ -46,20 +57,14 @@ export class AuthClient {
   public async signOut({ redirectPath }: { redirectPath?: string } = {}) {
     await this.client.signout.$post();
 
-    window.location.href = redirectPath ?? this.signOutredirectPath;
+    window.location.href = redirectPath ?? formatPath('/signin');
   }
 
   public async signOutAllSessions() {
     await this.client['signout-all'].$post();
   }
 
-  public async signOutSession({
-    sessionId,
-    redirectPath,
-  }: {
-    sessionId: string;
-    redirectPath?: string;
-  }) {
+  public async signOutSession({ sessionId, redirectPath }: { sessionId: string; redirectPath?: string }) {
     await this.client['signout-session'].$post({
       json: { sessionId },
     });
@@ -72,9 +77,13 @@ export class AuthClient {
   public async getSession() {
     const response = await this.client['session-json'].$get();
 
-    await this.handleError(response);
+    if (!response.ok) {
+      const error = await response.json();
 
-    const result = await response.json();
+      throw AppError.parseError(error);
+    }
+
+    const result = (await response.json()) as SuperJSONResult;
 
     return superjson.deserialize<SessionValidationResult>(result);
   }
@@ -82,13 +91,19 @@ export class AuthClient {
   public async getSessions() {
     const response = await this.client['sessions'].$get();
 
-    await this.handleError(response);
+    if (!response.ok) {
+      const error = await response.json();
 
-    const result = await response.json();
+      throw AppError.parseError(error);
+    }
+
+    const result = (await response.json()) as SuperJSONResult;
 
     return superjson.deserialize<{ sessions: ActiveSession[] }>(result);
   }
 
+  // !: Unused for now since it isn't providing the type narrowing
+  // !: we need.
   private async handleError<T>(response: ClientResponse<T>): Promise<void> {
     if (!response.ok) {
       const error = await response.json();
@@ -101,9 +116,13 @@ export class AuthClient {
     getMany: async () => {
       const response = await this.client['accounts'].$get();
 
-      await this.handleError(response);
+      if (!response.ok) {
+        const error = await response.json();
 
-      const result = await response.json();
+        throw AppError.parseError(error);
+      }
+
+      const result = (await response.json()) as SuperJSONResult;
 
       return superjson.deserialize<{ accounts: PartialAccount[] }>(result);
     },
@@ -112,7 +131,11 @@ export class AuthClient {
         param: { accountId },
       });
 
-      await this.handleError(response);
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
   };
 
@@ -131,41 +154,75 @@ export class AuthClient {
         },
       });
 
-      await this.handleError(response);
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       handleSignInRedirect(data.redirectPath);
     },
 
     updatePassword: async (data: TUpdatePasswordSchema) => {
       const response = await this.client['email-password']['update-password'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
 
     forgotPassword: async (data: TForgotPasswordSchema) => {
       const response = await this.client['email-password']['forgot-password'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
 
     resetPassword: async (data: TResetPasswordSchema) => {
       const response = await this.client['email-password']['reset-password'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
 
     signUp: async (data: TSignUpSchema) => {
       const response = await this.client['email-password']['signup'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
 
     resendVerifyEmail: async (data: TResendVerifyEmailSchema) => {
       const response = await this.client['email-password']['resend-verify-email'].$post({
         json: data,
       });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
 
     verifyEmail: async (data: TVerifyEmailSchema) => {
       const response = await this.client['email-password']['verify-email'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       return response.json();
     },
@@ -174,23 +231,43 @@ export class AuthClient {
   public twoFactor = {
     setup: async () => {
       const response = await this.client['two-factor'].setup.$post();
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       return response.json();
     },
     enable: async (data: TEnableTwoFactorRequestSchema) => {
       const response = await this.client['two-factor'].enable.$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       return response.json();
     },
     disable: async (data: TDisableTwoFactorRequestSchema) => {
       const response = await this.client['two-factor'].disable.$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
     },
     viewRecoveryCodes: async (data: TViewTwoFactorRecoveryCodesRequestSchema) => {
       const response = await this.client['two-factor']['view-recovery-codes'].$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       return response.json();
     },
@@ -199,9 +276,72 @@ export class AuthClient {
   public passkey = {
     signIn: async (data: TPasskeySignin) => {
       const response = await this.client['passkey'].authorize.$post({ json: data });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       handleSignInRedirect(data.redirectPath);
+    },
+  };
+
+  public embed = {
+    start: async (data: TEmbedAuthStart): Promise<{ redirectUrl: string | null; returnTo: string | null }> => {
+      const response = await this.client.embed.start.$post({ json: data });
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
+
+      const result = await response.json();
+
+      return {
+        redirectUrl: result.redirectUrl,
+        returnTo: 'returnTo' in result ? result.returnTo : null,
+      };
+    },
+
+    redeem: async (data: TEmbedAuthRedeem): Promise<TEmbedAuthRedeemResult> => {
+      const response = await this.client.embed.redeem.$post({ json: data }, embedRequestOptions);
+
+      // The RPC type does not know about the rate limit middleware's 429.
+      const status: number = response.status;
+
+      if (status === 429) {
+        return 'rate-limited';
+      }
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
+
+      if (response.status === 202) {
+        return 'pending';
+      }
+
+      const result = await response.json();
+
+      return result.status === 'failed' ? 'failed' : 'ok';
+    },
+
+    getSession: async () => {
+      const response = await this.client['session-json'].$get(undefined, embedRequestOptions);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
+
+      const result = (await response.json()) as SuperJSONResult;
+
+      return superjson.deserialize<SessionValidationResult>(result);
     },
   };
 
@@ -211,7 +351,11 @@ export class AuthClient {
         json: { redirectPath },
       });
 
-      await this.handleError(response);
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       const data = await response.json();
 
@@ -222,10 +366,35 @@ export class AuthClient {
     },
   };
 
+  public microsoft = {
+    signIn: async ({ redirectPath }: { redirectPath?: string } = {}) => {
+      const response = await this.client['oauth'].authorize.microsoft.$post({
+        json: { redirectPath },
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
+
+      const data = await response.json();
+
+      if (data.redirectUrl) {
+        window.location.href = data.redirectUrl;
+      }
+    },
+  };
+
   public oidc = {
     signIn: async ({ redirectPath }: { redirectPath?: string } = {}) => {
       const response = await this.client['oauth'].authorize.oidc.$post({ json: { redirectPath } });
-      await this.handleError(response);
+
+      if (!response.ok) {
+        const error = await response.json();
+
+        throw AppError.parseError(error);
+      }
 
       const data = await response.json();
 
@@ -240,7 +409,11 @@ export class AuthClient {
           param: { orgUrl },
         });
 
-        await this.handleError(response);
+        if (!response.ok) {
+          const error = await response.json();
+
+          throw AppError.parseError(error);
+        }
 
         const data = await response.json();
 

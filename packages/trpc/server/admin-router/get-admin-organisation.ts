@@ -37,8 +37,18 @@ export const getAdminOrganisation = async ({ organisationId }: GetOrganisationOp
       organisationClaim: true,
       organisationGlobalSettings: true,
       teams: true,
+      monthlyStats: {
+        orderBy: {
+          period: 'desc',
+        },
+      },
       members: {
         include: {
+          organisationGroupMembers: {
+            include: {
+              group: true,
+            },
+          },
           user: {
             select: {
               id: true,
@@ -58,5 +68,7 @@ export const getAdminOrganisation = async ({ organisationId }: GetOrganisationOp
     });
   }
 
-  return organisation;
+  return {
+    ...organisation,
+  };
 };

@@ -1,18 +1,21 @@
-import { DocumentVisibility, type Prisma, TeamMemberRole, type Template } from '@prisma/client';
-import { match } from 'ts-pattern';
-
 import { prisma } from '@documenso/prisma';
+import type { TemplateType } from '@prisma/client';
+import { EnvelopeType, type Prisma } from '@prisma/client';
 
-import { type FindResultResponse } from '../../types/search-params';
+import { TEAM_DOCUMENT_VISIBILITY_MAP } from '../../constants/teams';
+import type { FindResultResponse } from '../../types/search-params';
 import { getMemberRoles } from '../team/get-member-roles';
+import { buildTemplateSearchFilter } from './build-template-search-filter';
 
 export type FindTemplatesOptions = {
   userId: number;
   teamId: number;
-  type?: Template['type'];
+  type?: TemplateType;
   page?: number;
   perPage?: number;
   folderId?: string;
+  query?: string;
+  ownerIds?: number[];
 };
 
 export const findTemplates = async ({
@@ -22,87 +25,83 @@ export const findTemplates = async ({
   page = 1,
   perPage = 10,
   folderId,
+  query,
+  ownerIds,
 }: FindTemplatesOptions) => {
-  const whereFilter: Prisma.TemplateWhereInput[] = [];
+  const { teamRole } = await getMemberRoles({
+    teamId,
+    reference: {
+      type: 'User',
+      id: userId,
+    },
+  });
 
-  if (teamId === undefined) {
-    whereFilter.push({ userId });
+  const filters: Prisma.EnvelopeWhereInput[] = [
+    { teamId },
+    {
+      OR: [
+        {
+          visibility: {
+            in: TEAM_DOCUMENT_VISIBILITY_MAP[teamRole],
+          },
+        },
+        { userId, teamId },
+      ],
+    },
+    folderId ? { folderId } : { folderId: null },
+  ];
+
+  if (ownerIds && ownerIds.length > 0) {
+    filters.push({ userId: { in: ownerIds } });
   }
 
-  if (teamId !== undefined) {
-    const { teamRole } = await getMemberRoles({
-      teamId,
-      reference: {
-        type: 'User',
-        id: userId,
+  const searchFilter = buildTemplateSearchFilter(query);
+
+  if (searchFilter) {
+    filters.push(searchFilter);
+  }
+
+  const where: Prisma.EnvelopeWhereInput = {
+    type: EnvelopeType.TEMPLATE,
+    templateType: type,
+    AND: filters,
+  };
+
+  const templateInclude = {
+    team: {
+      select: {
+        id: true,
+        url: true,
+        name: true,
       },
-    });
-
-    whereFilter.push(
-      { teamId },
-      {
-        OR: [
-          match(teamRole)
-            .with(TeamMemberRole.ADMIN, () => ({
-              visibility: {
-                in: [
-                  DocumentVisibility.EVERYONE,
-                  DocumentVisibility.MANAGER_AND_ABOVE,
-                  DocumentVisibility.ADMIN,
-                ],
-              },
-            }))
-            .with(TeamMemberRole.MANAGER, () => ({
-              visibility: {
-                in: [DocumentVisibility.EVERYONE, DocumentVisibility.MANAGER_AND_ABOVE],
-              },
-            }))
-            .otherwise(() => ({ visibility: DocumentVisibility.EVERYONE })),
-          { userId, teamId },
-        ],
+    },
+    fields: true,
+    recipients: true,
+    documentMeta: true,
+    directLink: {
+      select: {
+        token: true,
+        enabled: true,
       },
-    );
-  }
-
-  if (folderId) {
-    whereFilter.push({ folderId });
-  } else {
-    whereFilter.push({ folderId: null });
-  }
+    },
+  } as const;
 
   const [data, count] = await Promise.all([
-    prisma.template.findMany({
-      where: {
-        type,
-        AND: whereFilter,
-      },
-      include: {
-        team: {
-          select: {
-            id: true,
-            url: true,
-          },
-        },
-        fields: true,
-        recipients: true,
-        templateMeta: true,
-        directLink: {
-          select: {
-            token: true,
-            enabled: true,
-          },
-        },
-      },
+    prisma.envelope.findMany({
+      where,
+      include: templateInclude,
       skip: Math.max(page - 1, 0) * perPage,
-      orderBy: {
-        createdAt: 'desc',
-      },
+      take: perPage,
+      orderBy: [
+        {
+          createdAt: 'desc',
+        },
+        {
+          id: 'desc',
+        },
+      ],
     }),
-    prisma.template.count({
-      where: {
-        AND: whereFilter,
-      },
-    }),
+    prisma.envelope.count({ where }),
   ]);
 
   return {

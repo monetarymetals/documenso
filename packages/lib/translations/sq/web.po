@@ -2298,10 +2298,6 @@ msgstr "Krijuar më {0}"
 msgid "CSV Structure"
 msgstr "Struktura CSV"
 
-#: apps/remix/app/routes/_authenticated+/admin+/stats.tsx
-msgid "Cumulative MAU (signed in)"
-msgstr ""
-
 #: apps/remix/app/routes/_authenticated+/settings+/security.sessions.tsx
 msgid "Current"
 msgstr "Aktual"
@@ -6567,8 +6563,8 @@ msgid "The document is already saved and cannot be changed."
 msgstr "Dokumenti është tashmë i ruajtur dhe nuk mund të ndryshohet."
 
 #: apps/remix/app/components/embed/embed-document-completed.tsx
-msgid "The document is now completed."
-msgstr "Dokumenti tani është përfunduar."
+msgid "The document is now completed, please follow any instructions provided within the parent application."
+msgstr "Dokumenti tani është përfunduar, ju lutemi ndiqni çdo udhëzim të dhënë brenda aplikacionit prind."
 
 #: packages/email/template-components/template-document-rejection-confirmed.tsx
 msgid "The document owner has been notified of this rejection. No further action is required from you at this time. The document owner may contact you with any questions regarding this rejection."

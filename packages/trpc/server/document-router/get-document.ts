@@ -1,11 +1,7 @@
 import { getDocumentWithDetailsById } from '@documenso/lib/server-only/document/get-document-with-details-by-id';
 
 import { authenticatedProcedure } from '../trpc';
-import {
-  ZGetDocumentRequestSchema,
-  ZGetDocumentResponseSchema,
-  getDocumentMeta,
-} from './get-document.types';
+import { getDocumentMeta, ZGetDocumentRequestSchema, ZGetDocumentResponseSchema } from './get-document.types';
 
 export const getDocumentRoute = authenticatedProcedure
   .meta(getDocumentMeta)
@@ -24,6 +20,9 @@ export const getDocumentRoute = authenticatedProcedure
     return await getDocumentWithDetailsById({
       userId: user.id,
       teamId,
-      documentId,
+      id: {
+        type: 'documentId',
+        id: documentId,
+      },
     });
   });

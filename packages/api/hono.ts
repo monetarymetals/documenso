@@ -1,6 +1,3 @@
-import { TsRestHttpError, fetchRequestHandler } from '@ts-rest/serverless/fetch';
-import { Hono } from 'hono';
-
 import { ApiContractV1 } from '@documenso/api/v1/contract';
 import { ApiContractV1Implementation } from '@documenso/api/v1/implementation';
 import { OpenAPIV1 } from '@documenso/api/v1/openapi';
@@ -10,6 +7,8 @@ import { subscribeHandler } from '@documenso/lib/server-only/webhooks/zapier/sub
 import { unsubscribeHandler } from '@documenso/lib/server-only/webhooks/zapier/unsubscribe';
 // This is a bit nasty. Todo: Extract
 import type { HonoEnv } from '@documenso/remix/server/router';
+import { fetchRequestHandler, TsRestHttpError } from '@ts-rest/serverless/fetch';
+import { Hono } from 'hono';
 
 // This is bad, ts-router will be created on each request.
 // But don't really have a choice here.
@@ -26,17 +25,23 @@ tsRestHonoApp
   .all('/zapier/subscribe', async (c) => subscribeHandler(c.req.raw))
   .all('/zapier/unsubscribe', async (c) => unsubscribeHandler(c.req.raw));
 
-tsRestHonoApp.mount('/', async (request) => {
-  return fetchRequestHandler({
-    request,
-    contract: ApiContractV1,
-    router: ApiContractV1Implementation,
-    options: {
-      errorHandler: (err) => {
-        if (err instanceof TsRestHttpError && err.statusCode === 500) {
-          console.error(err);
-        }
+// Contract paths include `/api/v1`, which `mount()` would strip. ts-rest also needs a real
+// `Request`, not @hono/node-server's lightweight one.
+tsRestHonoApp.mount(
+  '/',
+  async (request) => {
+    return fetchRequestHandler({
+      request,
+      contract: ApiContractV1,
+      router: ApiContractV1Implementation,
+      options: {
+        errorHandler: (err) => {
+          if (err instanceof TsRestHttpError && err.statusCode === 500) {
+            console.error(err);
+          }
+        },
       },
-    },
-  });
-});
+    });
+  },
+  { replaceRequest: (request) => new Request(request.url, request) },
+);

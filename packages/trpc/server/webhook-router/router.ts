@@ -1,132 +1,149 @@
+import { captureServerEvent } from '@documenso/lib/server-only/analytics/capture-server-event';
 import { createWebhook } from '@documenso/lib/server-only/webhooks/create-webhook';
 import { deleteWebhookById } from '@documenso/lib/server-only/webhooks/delete-webhook-by-id';
 import { editWebhook } from '@documenso/lib/server-only/webhooks/edit-webhook';
 import { getWebhookById } from '@documenso/lib/server-only/webhooks/get-webhook-by-id';
 import { getWebhooksByTeamId } from '@documenso/lib/server-only/webhooks/get-webhooks-by-team-id';
 import { triggerTestWebhook } from '@documenso/lib/server-only/webhooks/trigger-test-webhook';
+import { fireAndForget } from '@documenso/lib/universal/fire-and-forget';
+import { prisma } from '@documenso/prisma';
 
 import { authenticatedProcedure, router } from '../trpc';
+import { createExternal2FAEndpointRoute } from './create-external-2fa-endpoint';
+import { deleteExternal2FAEndpointRoute } from './delete-external-2fa-endpoint';
+import { findWebhookCallsRoute } from './find-webhook-calls';
+import { getExternal2FAEndpointRoute } from './get-external-2fa-endpoint';
+import { resendWebhookCallRoute } from './resend-webhook-call';
 import {
   ZCreateWebhookRequestSchema,
   ZDeleteWebhookRequestSchema,
   ZEditWebhookRequestSchema,
-  ZGetTeamWebhooksRequestSchema,
   ZGetWebhookByIdRequestSchema,
   ZTriggerTestWebhookRequestSchema,
 } from './schema';
+import { testExternal2FAEndpointRoute } from './test-external-2fa-endpoint';
+import { updateExternal2FAEndpointRoute } from './update-external-2fa-endpoint';
 
 export const webhookRouter = router({
-  getTeamWebhooks: authenticatedProcedure
-    .input(ZGetTeamWebhooksRequestSchema)
-    .query(async ({ ctx, input }) => {
-      const { teamId } = input;
+  calls: {
+    find: findWebhookCallsRoute,
+    resend: resendWebhookCallRoute,
+  },
 
-      ctx.logger.info({
-        input: {
-          teamId,
-        },
-      });
+  external2FAEndpoint: {
+    get: getExternal2FAEndpointRoute,
+    create: createExternal2FAEndpointRoute,
+    update: updateExternal2FAEndpointRoute,
+    delete: deleteExternal2FAEndpointRoute,
+    test: testExternal2FAEndpointRoute,
+  },
 
-      return await getWebhooksByTeamId(teamId, ctx.user.id);
-    }),
+  getTeamWebhooks: authenticatedProcedure.query(async ({ ctx }) => {
+    ctx.logger.info({
+      input: {
+        teamId: ctx.teamId,
+      },
+    });
 
-  getWebhookById: authenticatedProcedure
-    .input(ZGetWebhookByIdRequestSchema)
-    .query(async ({ input, ctx }) => {
-      const { id, teamId } = input;
+    return await getWebhooksByTeamId(ctx.teamId, ctx.user.id);
+  }),
 
-      ctx.logger.info({
-        input: {
-          id,
-          teamId,
-        },
-      });
+  getWebhookById: authenticatedProcedure.input(ZGetWebhookByIdRequestSchema).query(async ({ input, ctx }) => {
+    const { id } = input;
 
-      return await getWebhookById({
+    ctx.logger.info({
+      input: {
         id,
-        userId: ctx.user.id,
-        teamId,
+      },
+    });
+
+    return await getWebhookById({
+      id,
+      userId: ctx.user.id,
+      teamId: ctx.teamId,
+    });
+  }),
+
+  createWebhook: authenticatedProcedure.input(ZCreateWebhookRequestSchema).mutation(async ({ input, ctx }) => {
+    const { enabled, eventTriggers, secret, webhookUrl } = input;
+
+    const webhook = await createWebhook({
+      enabled,
+      secret,
+      webhookUrl,
+      eventTriggers,
+      teamId: ctx.teamId,
+      userId: ctx.user.id,
+    });
+
+    fireAndForget(async () => {
+      const team = await prisma.team.findFirst({
+        where: { id: ctx.teamId },
+        select: { organisationId: true },
       });
-    }),
 
-  createWebhook: authenticatedProcedure
-    .input(ZCreateWebhookRequestSchema)
-    .mutation(async ({ input, ctx }) => {
-      const { enabled, eventTriggers, secret, webhookUrl, teamId } = input;
-
-      ctx.logger.info({
-        input: {
-          teamId,
+      captureServerEvent({
+        event: 'App: Webhook Created',
+        userId: ctx.user.id,
+        teamId: ctx.teamId,
+        organisationId: team?.organisationId,
+        properties: {
+          triggerCount: eventTriggers.length,
         },
       });
+    });
 
-      return await createWebhook({
-        enabled,
-        secret,
-        webhookUrl,
-        eventTriggers,
-        teamId,
-        userId: ctx.user.id,
-      });
-    }),
+    return webhook;
+  }),
 
-  deleteWebhook: authenticatedProcedure
-    .input(ZDeleteWebhookRequestSchema)
-    .mutation(async ({ input, ctx }) => {
-      const { id, teamId } = input;
+  deleteWebhook: authenticatedProcedure.input(ZDeleteWebhookRequestSchema).mutation(async ({ input, ctx }) => {
+    const { id } = input;
 
-      ctx.logger.info({
-        input: {
-          id,
-          teamId,
-        },
-      });
-
-      return await deleteWebhookById({
+    ctx.logger.info({
+      input: {
         id,
-        teamId,
-        userId: ctx.user.id,
-      });
-    }),
+      },
+    });
 
-  editWebhook: authenticatedProcedure
-    .input(ZEditWebhookRequestSchema)
-    .mutation(async ({ input, ctx }) => {
-      const { id, teamId, ...data } = input;
+    return await deleteWebhookById({
+      id,
+      teamId: ctx.teamId,
+      userId: ctx.user.id,
+    });
+  }),
 
-      ctx.logger.info({
-        input: {
-          id,
-          teamId,
-        },
-      });
+  editWebhook: authenticatedProcedure.input(ZEditWebhookRequestSchema).mutation(async ({ input, ctx }) => {
+    const { id, ...data } = input;
 
-      return await editWebhook({
+    ctx.logger.info({
+      input: {
         id,
-        data,
-        userId: ctx.user.id,
-        teamId,
-      });
-    }),
+      },
+    });
 
-  testWebhook: authenticatedProcedure
-    .input(ZTriggerTestWebhookRequestSchema)
-    .mutation(async ({ input, ctx }) => {
-      const { id, event, teamId } = input;
+    return await editWebhook({
+      id,
+      data,
+      userId: ctx.user.id,
+      teamId: ctx.teamId,
+    });
+  }),
 
-      ctx.logger.info({
-        input: {
-          id,
-          event,
-          teamId,
-        },
-      });
+  testWebhook: authenticatedProcedure.input(ZTriggerTestWebhookRequestSchema).mutation(async ({ input, ctx }) => {
+    const { id, event } = input;
 
-      return await triggerTestWebhook({
+    ctx.logger.info({
+      input: {
         id,
         event,
-        userId: ctx.user.id,
-        teamId,
-      });
-    }),
+      },
+    });
+
+    return await triggerTestWebhook({
+      id,
+      event,
+      userId: ctx.user.id,
+      teamId: ctx.teamId,
+    });
+  }),
 });
