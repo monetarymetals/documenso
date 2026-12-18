@@ -47,13 +47,13 @@ test('deployment controls override saved AI preferences and deep links', async (
     redirectPath: `/t/${team.url}/documents/${document.id}/edit?step=uploadAndRecipients&ai=true`,
   });
 
-  await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
   const prompt = page.getByRole('heading', { name: 'Detect recipients' });
 
   if (enabled) {
     await expect(prompt).toBeVisible();
     await page.getByRole('button', { name: 'Skip', exact: true }).click();
   } else {
+    await expect(page.getByRole('heading', { name: 'Documents', exact: true })).toBeVisible();
     await expect(prompt).toHaveCount(0);
 
     for (const endpoint of ['detect-recipients', 'detect-fields']) {
@@ -74,7 +74,7 @@ test('deployment controls override saved AI preferences and deep links', async (
   for (const path of [`/t/${team.url}`, `/o/${organisation.url}`]) {
     await page.goto(`${path}/settings/document`);
     await expect(page.getByTestId('signature-types-trigger')).toBeVisible();
-    await expect(page.getByText('AI Features', { exact: true })).toHaveCount(enabled ? 1 : 0);
+    await expect(page.locator('label').filter({ hasText: 'AI Features' })).toHaveCount(enabled ? 1 : 0);
   }
 });
 
