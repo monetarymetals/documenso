@@ -30,6 +30,7 @@ export const renderCheckboxFieldElement = (field: FieldToRender, options: Render
 
   const checkboxMeta: TCheckboxFieldMeta | null = (field.fieldMeta as TCheckboxFieldMeta) || null;
   const checkboxValues = checkboxMeta?.values || [];
+  const hideLabel = checkboxMeta?.hideLabel || (checkboxValues.length === 1 && !checkboxValues[0].value.trim());
 
   const isFirstRender = !pageLayer.findOne(`#${field.renderId}`);
 
@@ -207,12 +208,12 @@ export const renderCheckboxFieldElement = (field: FieldToRender, options: Render
     fieldGroup.add(square);
     fieldGroup.add(checkmark);
 
-    if (!checkboxMeta?.hideLabel) {
+    if (!hideLabel) {
       fieldGroup.add(text);
     }
   });
 
-  if (checkboxMeta?.hideLabel || checkboxMeta?.optionLayout) {
+  if (checkboxMeta && (hideLabel || checkboxMeta.optionLayout)) {
     arrangeOptions(fieldGroup, fieldRect, checkboxMeta, options);
   } else if (color !== 'readOnly' && mode !== 'export') {
     createFieldHoverInteraction({ fieldGroup, fieldRect, options });
